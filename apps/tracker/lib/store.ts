@@ -309,6 +309,10 @@ export interface TrackerStore {
    *  prune keeps the newest row per installation, so countEnrolledInstallations
    *  does not move. False when unknown or already expired. */
   expireSession(token: string, now: number): Promise<boolean>;
+  /** ADR-046: does the installation hold any device session that is still
+   *  live at `now`? The logout revokes the binding only when none does (a
+   *  newer sign-in's session keeps the binding it was made for). */
+  hasLiveSession(installationId: string, now: number): Promise<boolean>;
   /** Distinct installations holding an enrollment session ever — the
    *  auto-approval cap basis (bounded Sybil exposure). */
   countEnrolledInstallations(): Promise<number>;
@@ -752,6 +756,13 @@ export class MemoryStore implements TrackerStore {
     if (!rec || rec.expiresAt <= now) return false;
     rec.expiresAt = now;
     return true;
+  }
+
+  async hasLiveSession(installationId: string, now: number): Promise<boolean> {
+    for (const s of this.sessions.values()) {
+      if (s.installationId === installationId && s.expiresAt > now) return true;
+    }
+    return false;
   }
 
   async countEnrolledInstallations(): Promise<number> {
@@ -1787,6 +1798,15 @@ export class PgStore implements TrackerStore {
        WHERE token = $1 AND expires_at > $2::timestamptz
        RETURNING token`,
       [token, PgStore.iso(now)],
+    );
+    return rows.length > 0;
+  }
+
+  async hasLiveSession(installationId: string, now: number): Promise<boolean> {
+    const rows = await this.query(
+      `SELECT 1 FROM sessions
+       WHERE installation_id = $1 AND expires_at > $2::timestamptz LIMIT 1`,
+      [installationId, PgStore.iso(now)],
     );
     return rows.length > 0;
   }

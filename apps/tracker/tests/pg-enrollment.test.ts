@@ -209,6 +209,7 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
     expect(beatRes.status).toBe(200);
     expect((await store.getSession(login.token))!.expiresAt).toBe(nowMs + ACCOUNT_SESSION_TTL_MS);
 
+    expect(await store.hasLiveSession(ids.installationId, nowMs)).toBe(true);
     // Logout: the binding is revoked, the session is aged out and stays as a
     // row (the census tombstone), and an ended session is never revived.
     const logoutRes = await deviceLogout.POST(
@@ -218,6 +219,7 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
     expect((await store.listAccountMachines(userId))[0]?.status).toBe("revoked");
     expect((await store.getSession(login.token))!.expiresAt).toBe(nowMs);
     expect(await store.extendSession(login.token, nowMs, nowMs + 1000)).toBe(false);
+    expect(await store.hasLiveSession(ids.installationId, nowMs)).toBe(false);
   });
 
   it("ADR-046 endAccountDevices on Postgres: the account's bindings are revoked and their sessions aged out", async () => {

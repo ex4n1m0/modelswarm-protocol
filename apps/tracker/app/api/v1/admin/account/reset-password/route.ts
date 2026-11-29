@@ -28,9 +28,13 @@ export async function POST(req: Request): Promise<Response> {
   if (!user) {
     return jsonErrorFor("unknown_machine", "no account with that email");
   }
+  // The machines go first (security review): a failure between the two
+  // steps must leave the bindings ended with the OLD password still valid —
+  // each machine then signs in again with it — never bindings alive under
+  // a password the owner believes revoked.
+  const ended = await ctx.store.endAccountDevices(user.userId, ctx.now());
   const passwordHash = await hashPassword(body.newPassword);
   await ctx.store.setAccountUserPassword(user.userId, passwordHash, ctx.now());
-  const ended = await ctx.store.endAccountDevices(user.userId, ctx.now());
   logEvent("info", { event: "account_password_reset", userId: user.userId, devicesEnded: ended.length });
   return jsonOk({ ok: true, devicesEnded: ended.length });
 }

@@ -74,9 +74,10 @@ account → the machine is in the account. Nothing on the website.
 - **Revocation does not wait for the 30 days.** The dashboard's revoke (or
   the machine's own logout) drops the binding; the directory and the
   heartbeat answer 404 from then on and the client signs itself out within
-  one poll. Admin password reset and "sign out everywhere" concern website
-  sessions (`user_sessions`) and do not touch device sessions — by design:
-  a device session is the machine's, not the browser's.
+  one poll. An admin password reset ends the machines too (see the review
+  section below). "Sign out everywhere" concerns website sessions
+  (`user_sessions`) only — it says so. A device session is the machine's,
+  not the browser's; the dashboard's machine list is where machines go.
 - **What a stolen device key + session means** is unchanged from the
   device-seed theft model of ADR-013 P2 gate (d): the holder can act as
   that installation until the dashboard revokes the machine.

@@ -6,6 +6,11 @@
 // this installation and every account machine drops it within one poll.
 // Idempotent — a machine with no binding, or an already-ended session, still
 // answers 200.
+//
+// The binding is revoked only when this was the installation's LAST live
+// session (security review): the request is unconditional, so a sign-out
+// that lands after a newer sign-in must not revoke the binding that newer
+// session relies on — then only the presented session ends.
 
 import { jsonOk, logEvent } from "@/lib/errors";
 import { guardPeerRequest } from "@/lib/guard";
@@ -19,15 +24,18 @@ export async function POST(req: Request): Promise<Response> {
   if (!guarded.ok) return guarded.response;
   const { ctx, installationId, sessionToken } = guarded;
 
-  const active = await ctx.store.getActiveAccountForInstallation(installationId);
-  if (active) {
-    await ctx.store.revokeAccountMachine(active.userId, installationId);
+  const now = ctx.now();
+  await ctx.store.expireSession(sessionToken, now);
+  let userId: string | null = null;
+  // Another live session of this installation (a newer sign-in that already
+  // landed) keeps the binding: it was made for that session.
+  if (!(await ctx.store.hasLiveSession(installationId, now))) {
+    const active = await ctx.store.getActiveAccountForInstallation(installationId);
+    if (active) {
+      await ctx.store.revokeAccountMachine(active.userId, installationId);
+      userId = active.userId;
+    }
   }
-  await ctx.store.expireSession(sessionToken, ctx.now());
-  logEvent("info", {
-    event: "device_logout",
-    userId: active ? active.userId : null,
-    installationId,
-  });
+  logEvent("info", { event: "device_logout", userId, installationId });
   return jsonOk({ ok: true });
 }

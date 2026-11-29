@@ -339,6 +339,31 @@ describe("device login (ADR-046)", () => {
     expect(await rig.store.countEnrolledInstallations()).toBe(1);
   });
 
+  it("a sign-out that arrives after a newer sign-in ends only its own session — the binding stays", async () => {
+    const acct = await createAccount("alice@example.com");
+    const device = await introduceDevice();
+    const older = await signInOk(device, "alice@example.com");
+    rig.advance(60_000);
+    const newer = await signInOk(device, "alice@example.com");
+
+    // The OLDER session's sign-out lands now (security review: the request
+    // is otherwise unconditional, and would revoke the newer binding).
+    const res = await logoutRoute.POST(
+      signedRequest(older.keys, older.installationId, older.session, "/api/v1/auth/device/logout", "{}", rig.ctx.now, { ip: nextIp() }),
+    );
+    expect(res.status).toBe(200);
+    expect((await directory(older)).status).toBe(401);
+    expect((await machinesOf(acct.cookie))[0]?.status).toBe("active");
+    expect((await directory(newer)).status).toBe(200);
+
+    // The newer session's own sign-out ends the binding.
+    const last = await logoutRoute.POST(
+      signedRequest(newer.keys, newer.installationId, newer.session, "/api/v1/auth/device/logout", "{}", rig.ctx.now, { ip: nextIp() }),
+    );
+    expect(last.status).toBe(200);
+    expect((await machinesOf(acct.cookie))[0]?.status).toBe("revoked");
+  });
+
   it("the heartbeat keeps an account machine signed in: thirty days ahead each time, past the first expiry, until a month without a heartbeat", async () => {
     await createAccount("alice@example.com");
     const device = await introduceDevice();

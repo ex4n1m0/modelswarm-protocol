@@ -671,9 +671,12 @@ describe("sessions revoke-all + account directory", () => {
     expect(res.headers.get("set-cookie")).toMatch(/msw_session=;.*Max-Age=0/);
   });
 
-  it("directory: a bound machine sees its account's ACTIVE machines with signaling ids; unbound -> the same 404", async () => {
+  it("directory: a bound machine sees its room's ACTIVE machines in its account, with signaling ids; unbound -> the same 404", async () => {
     const owner = await createAccount("dir-owner");
     const outsider = await createAccount("dir-outsider");
+    // Since 0013 the directory is scoped to the caller's room: both machines
+    // are put in this one, else neither would list anything.
+    const room = "0123456789abcdef0123456789abcdef";
 
     // Machine A: enrolled + bound (label from the claim).
     const keysA = makeKeypair();
@@ -706,19 +709,22 @@ describe("sessions revoke-all + account directory", () => {
     await claimConfirmRoute.POST(
       signedRequest(keysB, b.installationId, "", "/api/v1/auth/device/claim-confirm", JSON.stringify({ deviceCode: b.deviceCode, accept: true }), rig.ctx.now, { ip: nextIp() }),
     );
-    expect(await rig.store.updateMachineContact(b.installationId, { signalingDeviceId: "fedcba9876543210" }, rig.nowMs)).toBe(true);
+    expect(await rig.store.updateMachineContact(b.installationId, { signalingDeviceId: "fedcba9876543210", roomId: room }, rig.nowMs)).toBe(true);
+    expect(await rig.store.updateMachineContact(a.installationId, { roomId: room }, rig.nowMs)).toBe(true);
 
-    // A asks for the directory: both machines, Beta controllable, Alpha not.
+    // A asks for the directory: both machines of its room, Beta controllable, Alpha not.
     const dirRes = await directoryRoute.GET(
       signedRequest(keysA, a.installationId, sessionA, "/api/v1/account/directory", undefined, rig.ctx.now, { ip: nextIp() }),
     );
     expect(dirRes.status).toBe(200);
-    const dir = (await dirRes.json()) as { machines: Array<{ installationId: string; label: string | null; signalingDeviceId: string | null }> };
+    const dir = (await dirRes.json()) as {
+      machines: Array<{ installationId: string; label: string | null; signalingDeviceId: string | null; roomId: string | null }>;
+    };
     expect(dir.machines).toHaveLength(2);
     const beta = dir.machines.find((m) => m.installationId === b.installationId);
     const alpha = dir.machines.find((m) => m.installationId === a.installationId);
-    expect(beta).toMatchObject({ label: "Beta", signalingDeviceId: "fedcba9876543210" });
-    expect(alpha).toMatchObject({ label: "Alpha", signalingDeviceId: null });
+    expect(beta).toMatchObject({ label: "Beta", signalingDeviceId: "fedcba9876543210", roomId: room });
+    expect(alpha).toMatchObject({ label: "Alpha", signalingDeviceId: null, roomId: room });
 
     // Revoked machines drop out of the directory.
     await revokeRoute.POST(

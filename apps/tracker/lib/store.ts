@@ -271,9 +271,14 @@ export type AccountMachineStatus = "active" | "revoked";
  *  binding has never been seen (fresh binds reset it; row-aging display
  *  only, no timers). signalingDeviceId (migration 0011) maps the machine to
  *  its rd15 signaling mailbox for in-app connect — null while sharing is
- *  off or no heartbeat carried a mapping. label is null until the owner
- *  names the machine or a heartbeat auto-populates it from the display
- *  name (only while NULL — renames win). */
+ *  off or no heartbeat carried a mapping. roomId (migration 0013) is the
+ *  room the machine's heartbeat reported — an id the app derives off-line
+ *  from the room word, never the word itself — and the machine directory is
+ *  scoped to it; null while the machine is in no room. Only the heartbeat
+ *  writes it, and every binding starts at null — a re-bind of an existing
+ *  row too. label is null until the owner names the machine
+ *  or a heartbeat auto-populates it from the display name (only while NULL
+ *  — renames win). */
 export interface AccountMachineRecord {
   userId: string;
   installationId: string;
@@ -283,6 +288,7 @@ export interface AccountMachineRecord {
   approvedAt: number | null;
   lastSeenAt: number | null;
   signalingDeviceId: string | null;
+  roomId: string | null;
 }
 
 export interface TrackerStore {
@@ -545,17 +551,18 @@ export interface TrackerStore {
    *  status='active' path here. False when unknown or not owned. */
   revokeAccountMachine(userId: string, installationId: string): Promise<boolean>;
   setAccountMachineLabel(userId: string, installationId: string, label: string): Promise<boolean>;
-  /** Machine heartbeat contact (migrations 0009 + 0011): stamp lastSeenAt,
-   *  set-or-clear signalingDeviceId (present means set — null clears, so a
-   *  sharing-off machine drops out of the controllable directory; absent
-   *  keeps the stored mapping for bare liveness payloads), and
-   *  auto-populate a NULL label from the display name (renames win). True
-   *  iff an active row was touched — no active binding (never bound, or
-   *  revoked) is false, which the heartbeat route maps to 404
+  /** Machine heartbeat contact (migrations 0009 + 0011 + 0013): stamp
+   *  lastSeenAt, set-or-clear signalingDeviceId (present means set — null
+   *  clears, so a sharing-off machine drops out of the controllable
+   *  directory; absent keeps the stored mapping for bare liveness payloads),
+   *  set-or-clear roomId under the same rule (null = the machine left its
+   *  room), and auto-populate a NULL label from the display name (renames
+   *  win). True iff an active row was touched — no active binding (never
+   *  bound, or revoked) is false, which the heartbeat route maps to 404
    *  unknown_machine. */
   updateMachineContact(
     installationId: string,
-    contact: { signalingDeviceId?: string | null; displayName?: string },
+    contact: { signalingDeviceId?: string | null; roomId?: string | null; displayName?: string },
     now: number,
   ): Promise<boolean>;
   /** Device pairing-code lookup for the dashboard approve flow (newest
@@ -1486,11 +1493,13 @@ export class MemoryStore implements TrackerStore {
       existing.label = rec.label;
       existing.status = "active";
       existing.approvedAt = rec.now;
-      // Liveness and the signaling mapping are per-binding: a re-activated
-      // row has not been seen under it and carries no connect mapping until
-      // the machine heartbeats one (mirrors the Pg upsert's NULL resets).
+      // Liveness, the signaling mapping and the room are per-binding: a
+      // re-activated row has not been seen under it and carries no connect
+      // mapping and no room until the machine heartbeats them (mirrors the
+      // Pg upsert's NULL resets).
       existing.lastSeenAt = null;
       existing.signalingDeviceId = null;
+      existing.roomId = null;
     } else {
       this.accountMachines.set(`${rec.userId}:${rec.installationId}`, {
         userId: rec.userId,
@@ -1501,6 +1510,7 @@ export class MemoryStore implements TrackerStore {
         approvedAt: rec.now,
         lastSeenAt: null,
         signalingDeviceId: null,
+        roomId: null,
       });
     }
     return "created";
@@ -1536,7 +1546,7 @@ export class MemoryStore implements TrackerStore {
 
   async updateMachineContact(
     installationId: string,
-    contact: { signalingDeviceId?: string | null; displayName?: string },
+    contact: { signalingDeviceId?: string | null; roomId?: string | null; displayName?: string },
     now: number,
   ): Promise<boolean> {
     // At most one ACTIVE row per installation (the partial unique index's
@@ -1546,6 +1556,7 @@ export class MemoryStore implements TrackerStore {
       if (rec.installationId === installationId && rec.status === "active") {
         rec.lastSeenAt = now;
         if (contact.signalingDeviceId !== undefined) rec.signalingDeviceId = contact.signalingDeviceId;
+        if (contact.roomId !== undefined) rec.roomId = contact.roomId;
         // Auto-populate only while unnamed: an owner rename (or an earlier
         // displayName) always wins over the machine's self-report.
         if (rec.label === null && contact.displayName !== undefined) rec.label = contact.displayName;
@@ -2890,7 +2901,7 @@ export class PgStore implements TrackerStore {
 
   async listAccountMachines(userId: string): Promise<AccountMachineRecord[]> {
     const rows = await this.query(
-      `SELECT user_id, installation_id, label, status, added_at, approved_at, last_seen_at, signaling_device_id
+      `SELECT user_id, installation_id, label, status, added_at, approved_at, last_seen_at, signaling_device_id, room_id
        FROM account_machines WHERE user_id = $1
        ORDER BY added_at DESC, installation_id ASC`,
       [userId],
@@ -2904,6 +2915,7 @@ export class PgStore implements TrackerStore {
       approvedAt: row.approved_at === null ? null : (row.approved_at as Date).getTime(),
       lastSeenAt: row.last_seen_at === null ? null : (row.last_seen_at as Date).getTime(),
       signalingDeviceId: (row.signaling_device_id as string | null) ?? null,
+      roomId: (row.room_id as string | null) ?? null,
     }));
   }
 
@@ -2933,7 +2945,7 @@ export class PgStore implements TrackerStore {
          VALUES ($1, $2, $3, 'active', $4, $4)
          ON CONFLICT (user_id, installation_id) DO UPDATE
            SET label = EXCLUDED.label, status = 'active', approved_at = EXCLUDED.approved_at,
-               last_seen_at = NULL, signaling_device_id = NULL`,
+               last_seen_at = NULL, signaling_device_id = NULL, room_id = NULL`,
         [rec.userId, rec.installationId, rec.label, at],
       );
       return "created";
@@ -2985,19 +2997,21 @@ export class PgStore implements TrackerStore {
 
   async updateMachineContact(
     installationId: string,
-    contact: { signalingDeviceId?: string | null; displayName?: string },
+    contact: { signalingDeviceId?: string | null; roomId?: string | null; displayName?: string },
     now: number,
   ): Promise<boolean> {
     // The partial unique index guarantees at most one ACTIVE row per
     // installation — the heartbeat's touch targets exactly it. The signaling
-    // mapping is PRESENT-means-set (a present NULL clears it: a sharing-off
-    // machine reports null so the directory stops listing it as
-    // controllable); ABSENT keeps the stored one (bare liveness payloads).
-    // Label auto-populates only while NULL — owner renames always win.
+    // mapping and the room are PRESENT-means-set (a present NULL clears it: a
+    // sharing-off machine reports null so the directory stops listing it as
+    // controllable, a machine that left its room reports a null roomId);
+    // ABSENT keeps the stored one (bare liveness payloads). Label
+    // auto-populates only while NULL — owner renames always win.
     const rows = await this.query(
       `UPDATE account_machines SET
          last_seen_at = $2,
          signaling_device_id = CASE WHEN $5 THEN $3 ELSE signaling_device_id END,
+         room_id = CASE WHEN $7 THEN $6 ELSE room_id END,
          label = COALESCE(label, $4)
         WHERE installation_id = $1 AND status = 'active'
         RETURNING installation_id`,
@@ -3007,6 +3021,8 @@ export class PgStore implements TrackerStore {
         contact.signalingDeviceId ?? null,
         contact.displayName ?? null,
         contact.signalingDeviceId !== undefined,
+        contact.roomId ?? null,
+        contact.roomId !== undefined,
       ],
     );
     return rows.length > 0;

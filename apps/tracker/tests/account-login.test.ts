@@ -20,6 +20,9 @@ import { keyPairIds, makeKeypair, makeRig, signedRequest } from "./helpers";
 
 const PASSWORD = "correct-horse-battery";
 const DAY = 24 * 60 * 60 * 1000;
+/** A room id: what the app derives from the room word (32 lowercase hex).
+ *  The tracker stores it as given and never sees the word. */
+const ROOM = "0123456789abcdef0123456789abcdef";
 
 let rig: ReturnType<typeof makeRig>;
 let ipCounter = 1;
@@ -121,12 +124,15 @@ function beat(m: SignedIn, body = "{}"): Promise<Response> {
   );
 }
 
-async function machinesOf(cookie: string): Promise<Array<{ installationId: string; status: string; label: string | null }>> {
+async function machinesOf(
+  cookie: string,
+): Promise<Array<{ installationId: string; status: string; label: string | null; roomSuffix: string | null }>> {
   const res = await machinesRoute.GET(
     new Request("http://tracker.local/api/v1/account/machines", { headers: { cookie, "x-forwarded-for": nextIp() } }),
   );
   if (res.status !== 200) throw new Error(`machines failed: ${res.status} ${await res.text()}`);
-  return ((await res.json()) as { machines: Array<{ installationId: string; status: string; label: string | null }> }).machines;
+  return ((await res.json()) as { machines: Array<{ installationId: string; status: string; label: string | null; roomSuffix: string | null }> })
+    .machines;
 }
 
 describe("device login (ADR-046)", () => {
@@ -141,16 +147,27 @@ describe("device login (ADR-046)", () => {
     expect(Date.parse(body.expiresAt) - rig.nowMs).toBe(ACCOUNT_SESSION_TTL_MS);
     expect(body.account).toEqual({ userId: acct.userId, userName: "alice", displayName: "Test User" });
 
-    // The website's machine list shows it active, with no owner-set label.
+    // The website's machine list shows it active, with no owner-set label,
+    // and in no room until it says otherwise.
     const rows = await machinesOf(acct.cookie);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ installationId: device.installationId, status: "active", label: null });
+    expect(rows[0]).toMatchObject({ installationId: device.installationId, status: "active", label: null, roomSuffix: null });
 
-    // And the machine's own directory (signed + its new session) lists it.
-    const dir = await directory({ ...device, session: body.token });
+    // And the machine's own directory (signed + its new session) answers 200
+    // with no dashboard approval — empty until the machine reports its room
+    // (the directory is scoped to the caller's room, migration 0013), then it
+    // lists the machine with that room.
+    const m = { ...device, session: body.token };
+    const dir = await directory(m);
     expect(dir.status).toBe(200);
-    const dirBody = (await dir.json()) as { machines: Array<{ installationId: string }> };
-    expect(dirBody.machines.map((m) => m.installationId)).toEqual([device.installationId]);
+    expect(((await dir.json()) as { machines: unknown[] }).machines).toEqual([]);
+    expect((await beat(m, JSON.stringify({ roomId: ROOM }))).status).toBe(200);
+    const listed = await directory(m);
+    expect(listed.status).toBe(200);
+    const dirBody = (await listed.json()) as { machines: Array<{ installationId: string; roomId: string | null }> };
+    expect(dirBody.machines.map((row) => ({ installationId: row.installationId, roomId: row.roomId }))).toEqual([
+      { installationId: device.installationId, roomId: ROOM },
+    ]);
   });
 
   it("a wrong password and an unknown user name answer the byte-identical 401, and nothing is bound", async () => {
@@ -434,7 +451,7 @@ describe("device login (ADR-046)", () => {
     const firstExpiry = rig.nowMs + ACCOUNT_SESSION_TTL_MS;
 
     rig.advance(20 * DAY);
-    const beat1 = await beat(m, JSON.stringify({ signalingDeviceId: "0123456789abcdef", displayName: "OFFICE-PC" }));
+    const beat1 = await beat(m, JSON.stringify({ signalingDeviceId: "0123456789abcdef", displayName: "OFFICE-PC", roomId: ROOM }));
     expect(beat1.status).toBe(200);
     expect(((await beat1.json()) as { sessionExpiresAt: string }).sessionExpiresAt).toBe(new Date(rig.nowMs + ACCOUNT_SESSION_TTL_MS).toISOString());
 
@@ -443,11 +460,12 @@ describe("device login (ADR-046)", () => {
     expect((await directory(m)).status).toBe(200);
     expect((await beat(m)).status).toBe(200);
     const dir = await directory(m);
-    expect(((await dir.json()) as { machines: Array<{ label: string | null; signalingDeviceId: string | null }> }).machines[0]).toEqual({
+    expect(((await dir.json()) as { machines: Array<{ label: string | null; signalingDeviceId: string | null; roomId: string | null }> }).machines[0]).toEqual({
       installationId: device.installationId,
       label: "OFFICE-PC",
       lastSeenAt: expect.any(String),
       signalingDeviceId: "0123456789abcdef",
+      roomId: ROOM, // kept through the bare {} heartbeats (absent means keep)
     });
 
     rig.advance(31 * DAY); // no heartbeat for longer than the window

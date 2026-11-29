@@ -20,6 +20,7 @@ interface Machine {
   addedAt: string;
   approvedAt: string | null;
   lastSeenAt: string | null;
+  roomSuffix: string | null;
 }
 
 /** Online window for the machine heartbeat's last-seen touch (0009). */
@@ -41,6 +42,15 @@ function seenStatus(lastSeenAt: string | null, now: number): { text: string; onl
 
 function shortId(id: string): string {
   return id.length > 14 ? `${id.slice(0, 10)}…` : id;
+}
+
+/** Room label for the machine list (0013): the last 8 characters of the
+ *  room id the machine reported — an id the app derives from the room word;
+ *  the tracker never holds the word — or "no room". The API hands out
+ *  only those 8 characters, never the full id (security review).
+ */
+function roomLabel(roomSuffix: string | null): string {
+  return roomSuffix === null ? "no room" : `room ${roomSuffix}`;
 }
 
 export default function AccountDashboardPage() {
@@ -290,7 +300,10 @@ export default function AccountDashboardPage() {
                       </span>
                     ) : (
                       m.label ?? <span style={{ color: "var(--text-3)" }}>Unnamed machine</span>
-                    )}
+                    )}{" "}
+                    <span style={{ color: "var(--text-3)" }} title="The last characters of this machine's room">
+                      · {roomLabel(m.roomSuffix)}
+                    </span>
                   </td>
                   <td title={m.installationId}>{shortId(m.installationId)}</td>
                   <td>

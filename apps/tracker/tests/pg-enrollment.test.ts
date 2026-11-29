@@ -18,6 +18,8 @@ import { PgStore } from "@/lib/store";
 import { keyPairIds, makeKeypair, seedActiveProfile, signedRequest, testManifest } from "./helpers";
 
 const dbUrl = process.env.DATABASE_URL;
+/** A room id: what the app derives from the room word (32 lowercase hex). */
+const ROOM = "0123456789abcdef0123456789abcdef";
 
 describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
   let store: PgStore;
@@ -212,6 +214,32 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
     );
     expect(beatRes.status).toBe(200);
     expect((await store.getSession(login.token))!.expiresAt).toBe(nowMs + ACCOUNT_SESSION_TTL_MS);
+
+    // A room (migration 0013) rides the same UPDATE: a present roomId is
+    // stored, an absent one keeps it, a present null clears it — read back
+    // through listAccountMachines.
+    const roomBeat = (body: string) =>
+      machineHeartbeatRoute.POST(
+        signedRequest(keys, ids.installationId, login.token, `/api/v1/account/machines/${ids.installationId}/heartbeat`, body, () => nowMs, {
+          ip,
+        }),
+        { params: Promise.resolve({ installationId: ids.installationId }) },
+      );
+    const row = async () => (await store.listAccountMachines(userId))[0];
+    expect((await roomBeat(JSON.stringify({ roomId: ROOM }))).status).toBe(200);
+    expect((await row())?.roomId).toBe(ROOM);
+    expect((await roomBeat("{}")).status).toBe(200);
+    expect((await row())?.roomId).toBe(ROOM);
+    expect((await roomBeat(JSON.stringify({ roomId: null }))).status).toBe(200);
+    expect((await row())?.roomId).toBeNull();
+    // Every binding starts with no room: binding the machine again clears it.
+    const labelled = (await row())?.label ?? null;
+    expect(
+      await store.bindMachineToAccount({ userId, installationId: ids.installationId, label: labelled, now: nowMs }),
+    ).toBe("created");
+    expect((await row())?.roomId).toBeNull();
+    expect((await roomBeat(JSON.stringify({ roomId: ROOM }))).status).toBe(200);
+    expect((await row())?.roomId).toBe(ROOM);
 
     expect(await store.hasLiveSession(ids.installationId, nowMs)).toBe(true);
     // Logout with the OLDER of the two sessions: only that session ends — the

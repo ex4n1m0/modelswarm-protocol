@@ -47,9 +47,9 @@ function sessionTokenOf(res: Response): string {
   return match![1]!;
 }
 
-async function createAccount(email: string): Promise<{ userId: string; token: string }> {
+async function createAccount(userName: string): Promise<{ userId: string; token: string }> {
   const res = await signupRoute.POST(
-    jsonPost("/api/v1/account/signup", { email, password: "correct-horse-battery", displayName: "Test User" }, { "x-forwarded-for": nextIp() }),
+    jsonPost("/api/v1/account/signup", { userName, password: "correct-horse-battery", displayName: "Test User" }, { "x-forwarded-for": nextIp() }),
   );
   if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${await res.text()}`);
   const body = (await res.json()) as { userId: string };
@@ -126,7 +126,7 @@ async function listedMachines(token: string): Promise<ListedMachine[]> {
 
 describe("machine heartbeat", () => {
   it("bind then heartbeat -> 200 seenAt; lastSeenAt surfaces in store and the machines list", async () => {
-    const acct = await createAccount("hb-owner@example.com");
+    const acct = await createAccount("hb-owner");
     const machine = await enrollMachine();
     await bind(acct.token, machine);
 
@@ -148,7 +148,7 @@ describe("machine heartbeat", () => {
   });
 
   it("envelope installationId != path id -> 404 unknown_machine, nothing touched", async () => {
-    const acct = await createAccount("hb-mismatch@example.com");
+    const acct = await createAccount("hb-mismatch");
     const machine = await enrollMachine();
     const other = await enrollMachine();
     await bind(acct.token, machine);
@@ -161,7 +161,7 @@ describe("machine heartbeat", () => {
   });
 
   it("enrolled but unbound installation -> 404 unknown_machine", async () => {
-    await createAccount("hb-unbound@example.com");
+    await createAccount("hb-unbound");
     const machine = await enrollMachine();
     const res = await beat(machine);
     expect(res.status).toBe(404);
@@ -169,7 +169,7 @@ describe("machine heartbeat", () => {
   });
 
   it("revoked machine -> 404; the row keeps its last touch", async () => {
-    const acct = await createAccount("hb-revoked@example.com");
+    const acct = await createAccount("hb-revoked");
     const machine = await enrollMachine();
     await bind(acct.token, machine);
     expect((await beat(machine)).status).toBe(200);
@@ -192,7 +192,7 @@ describe("machine heartbeat", () => {
   });
 
   it("expired device session -> 401 via the guard, lastSeenAt untouched", async () => {
-    const acct = await createAccount("hb-expired@example.com");
+    const acct = await createAccount("hb-expired");
     const machine = await enrollMachine();
     await bind(acct.token, machine);
     rig.advance(SESSION_TTL_MS + 1);
@@ -203,7 +203,7 @@ describe("machine heartbeat", () => {
   });
 
   it("the body is {} or the contact fields — unknown keys are 400 invalid_body", async () => {
-    const acct = await createAccount("hb-body@example.com");
+    const acct = await createAccount("hb-body");
     const machine = await enrollMachine();
     await bind(acct.token, machine);
     const res = await beat(machine, machine.installationId, JSON.stringify({ leaseId: "0".repeat(32) }));
@@ -213,7 +213,7 @@ describe("machine heartbeat", () => {
   });
 
   it("contact fields: signaling id maps the machine, null clears it, displayName fills a NULL label once", async () => {
-    const acct = await createAccount("hb-contact@example.com");
+    const acct = await createAccount("hb-contact");
     const machine = await enrollMachine();
     await bind(acct.token, machine);
     const row = () => (async () => (await rig.store.listAccountMachines(acct.userId))[0])();

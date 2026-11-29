@@ -147,10 +147,12 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
   });
 
   it("ADR-046 device login, a repeated sign-in, the sliding heartbeat and logout, all on Postgres", async () => {
-    const email = `pg-login-${randomBytes(8).toString("hex")}@example.com`;
+    // 9 + 16 = 25 characters: a user name is at most 32, and this one is
+    // typed into the real sign-in route below.
+    const userName = `pg-login-${randomBytes(8).toString("hex")}`;
     const password = "correct-horse-battery";
     const userId = randomBytes(16).toString("hex");
-    await store.createAccountUser({ userId, email, passwordHash: await hashPassword(password), displayName: "Pg Login", createdAt: nowMs });
+    await store.createAccountUser({ userId, userName, passwordHash: await hashPassword(password), displayName: "Pg Login", createdAt: nowMs });
 
     const keys = makeKeypair();
     const ids = keyPairIds(keys);
@@ -171,7 +173,7 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
           ids.installationId,
           "",
           "/api/v1/auth/device/login",
-          JSON.stringify({ email, password }),
+          JSON.stringify({ userName, password }),
           () => nowMs,
           { ip },
         ),
@@ -236,10 +238,11 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
   });
 
   it("ADR-046 endAccountDevices on Postgres: the account's bindings are revoked and their sessions aged out", async () => {
-    const email = `pg-reset-${randomBytes(8).toString("hex")}@example.com`;
+    // 9 + 16 = 25 characters: a user name is at most 32.
+    const userName = `pg-reset-${randomBytes(8).toString("hex")}`;
     const password = "correct-horse-battery";
     const userId = randomBytes(16).toString("hex");
-    await store.createAccountUser({ userId, email, passwordHash: await hashPassword(password), displayName: "Pg Reset", createdAt: nowMs });
+    await store.createAccountUser({ userId, userName, passwordHash: await hashPassword(password), displayName: "Pg Reset", createdAt: nowMs });
 
     const keys = makeKeypair();
     const ids = keyPairIds(keys);
@@ -253,7 +256,7 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
     );
     expect(startRes.status).toBe(200);
     const loginRes = await deviceLogin.POST(
-      signedRequest(keys, ids.installationId, "", "/api/v1/auth/device/login", JSON.stringify({ email, password }), () => nowMs, { ip }),
+      signedRequest(keys, ids.installationId, "", "/api/v1/auth/device/login", JSON.stringify({ userName, password }), () => nowMs, { ip }),
     );
     expect(loginRes.status).toBe(200);
     const login = (await loginRes.json()) as { token: string };

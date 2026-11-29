@@ -56,16 +56,16 @@ function sessionTokenOf(res: Response): string {
 interface Account {
   userId: string;
   token: string;
-  email: string;
+  userName: string;
 }
 
-async function createAccount(email: string, password = "correct-horse-battery", displayName = "Test User"): Promise<Account> {
+async function createAccount(userName: string, password = "correct-horse-battery", displayName = "Test User"): Promise<Account> {
   const res = await signupRoute.POST(
-    jsonPost("/api/v1/account/signup", { email, password, displayName }, { "x-forwarded-for": nextIp() }),
+    jsonPost("/api/v1/account/signup", { userName, password, displayName }, { "x-forwarded-for": nextIp() }),
   );
   if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${await res.text()}`);
   const body = (await res.json()) as { userId: string };
-  return { userId: body.userId, token: sessionTokenOf(res), email };
+  return { userId: body.userId, token: sessionTokenOf(res), userName };
 }
 
 /** device/start (no completion needed — binding only needs the pending
@@ -143,7 +143,7 @@ describe("passwords: scrypt hash/verify", () => {
 describe("signup + me", () => {
   it("happy path: 201, HttpOnly/Secure/SameSite=Lax cookie, token never in the body; me returns the user", async () => {
     const res = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { email: "Ada@Example.COM ", password: "correct-horse-battery", displayName: " Ada " }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { userName: " Alice ", password: "correct-horse-battery", displayName: " Ada " }, { "x-forwarded-for": nextIp() }),
     );
     expect(res.status).toBe(201);
     const setCookie = res.headers.get("set-cookie") ?? "";
@@ -157,17 +157,17 @@ describe("signup + me", () => {
     const text = await res.text();
     const token = sessionTokenOf(res);
     expect(text.includes(token)).toBe(false);
-    const body = JSON.parse(text) as { userId: string; email: string; displayName: string; signedIn: boolean };
+    const body = JSON.parse(text) as { userId: string; userName: string; displayName: string; signedIn: boolean };
     expect(body.userId).toMatch(/^[0-9a-f]{32}$/);
-    expect(body.email).toBe("ada@example.com"); // trimmed + lowercased
+    expect(body.userName).toBe("alice"); // trimmed + lowercased
     expect(body.displayName).toBe("Ada");
     expect(body.signedIn).toBe(true);
 
     const meRes = await meRoute.GET(new Request("http://tracker.local/api/v1/account/me", { headers: withCookie(token) }));
     expect(meRes.status).toBe(200);
-    const me = (await meRes.json()) as { userId: string; email: string; displayName: string; createdAt: string };
+    const me = (await meRes.json()) as { userId: string; userName: string; displayName: string; createdAt: string };
     expect(me.userId).toBe(body.userId);
-    expect(me.email).toBe("ada@example.com");
+    expect(me.userName).toBe("alice");
     expect(me.displayName).toBe("Ada");
     expect(Date.parse(me.createdAt)).toBe(rig.nowMs);
   });
@@ -176,24 +176,99 @@ describe("signup + me", () => {
     const closedRig = makeRig();
     expect(closedRig.ctx.accountSignupOpen).toBe(false);
     const res = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { email: "x@example.com", password: "correct-horse-battery", displayName: "X" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { userName: "closed-user", password: "correct-horse-battery", displayName: "X" }, { "x-forwarded-for": nextIp() }),
     );
     expect(res.status).toBe(403);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("signup_closed");
   });
 
-  it("duplicate email (any case) -> 409 email_taken", async () => {
-    await createAccount("dup@example.com");
+  it("duplicate user name (any case) -> 409 name_taken", async () => {
+    await createAccount("dup");
     const res = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { email: "DUP@example.com", password: "correct-horse-battery", displayName: "Second" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { userName: "DUP", password: "correct-horse-battery", displayName: "Second" }, { "x-forwarded-for": nextIp() }),
     );
     expect(res.status).toBe(409);
-    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("email_taken");
+    expect(((await res.json()) as { error: { code: string } }).error.code).toBe("name_taken");
+  });
+
+  it("a name that breaks the user-name rule -> 400 invalid_body on signup AND login; nothing is stored", async () => {
+    const badNames = [
+      "alice@example.com", // an address is no longer a name
+      "al ice", // no spaces inside
+      "  al  ", // two characters once trimmed
+      "-alice", // must START with a letter or a digit
+      "alice-", // ... and end with one
+      "a".repeat(33), // longer than 32
+    ];
+    for (const userName of badNames) {
+      const said = JSON.stringify(userName);
+      const signup = await signupRoute.POST(
+        jsonPost("/api/v1/account/signup", { userName, password: "correct-horse-battery", displayName: "Bad" }, { "x-forwarded-for": nextIp() }),
+      );
+      expect(signup.status, `signup ${said}`).toBe(400);
+      expect(((await signup.json()) as { error: { code: string } }).error.code, `signup ${said}`).toBe("invalid_body");
+
+      const login = await loginRoute.POST(
+        jsonPost("/api/v1/account/login", { userName, password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+      );
+      expect(login.status, `login ${said}`).toBe(400);
+      expect(((await login.json()) as { error: { code: string } }).error.code, `login ${said}`).toBe("invalid_body");
+    }
+    // The old key is an unknown field to the strict schemas.
+    const oldKey = await signupRoute.POST(
+      jsonPost("/api/v1/account/signup", { email: "alice", password: "correct-horse-battery", displayName: "Old" }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(oldKey.status).toBe(400);
+    expect(((await oldKey.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
+    expect(await rig.store.getAccountUserByName("alice")).toBeNull();
+    expect(await rig.store.getAccountUserByName("alice@example.com")).toBeNull();
+  });
+
+  it("the rule's bounds: 3 and 32 characters pass, as do digits and . _ - inside; 33 characters fail", async () => {
+    const okNames = ["ab.c", "ab_c", "ab-c", "007", "a".repeat(32)];
+    for (const userName of okNames) {
+      const res = await signupRoute.POST(
+        jsonPost("/api/v1/account/signup", { userName, password: "correct-horse-battery", displayName: "Edges" }, { "x-forwarded-for": nextIp() }),
+      );
+      expect(res.status, userName).toBe(201);
+      expect(await rig.store.getAccountUserByName(userName)).toMatchObject({ userName });
+    }
+    const tooLong = await signupRoute.POST(
+      jsonPost("/api/v1/account/signup", { userName: "a".repeat(33), password: "correct-horse-battery", displayName: "Too long" }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(tooLong.status).toBe(400);
+    expect(((await tooLong.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
+    expect(await rig.store.getAccountUserByName("a".repeat(33))).toBeNull();
+  });
+
+  it("user names are case-insensitive: signed up as \"Alice\", signs in as \"alice\"; /me says \"alice\"; \"ALICE\" again -> 409 name_taken", async () => {
+    const acct = await createAccount("Alice");
+    expect(acct.userName).toBe("Alice"); // what the caller typed
+
+    const res = await loginRoute.POST(
+      jsonPost("/api/v1/account/login", { userName: "alice", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(res.status).toBe(200);
+    const me = await meRoute.GET(new Request("http://tracker.local/api/v1/account/me", { headers: withCookie(sessionTokenOf(res)) }));
+    expect(me.status).toBe(200);
+    expect(((await me.json()) as { userId: string; userName: string }).userName).toBe("alice");
+
+    // Stored once, lower-cased: the upper-case spelling is the same account.
+    expect(await rig.store.getAccountUserByName("alice")).toMatchObject({ userId: acct.userId, userName: "alice" });
+    expect(await rig.store.getAccountUserByName("Alice")).toBeNull();
+
+    const again = await signupRoute.POST(
+      jsonPost("/api/v1/account/signup", { userName: "ALICE", password: "correct-horse-battery", displayName: "Second" }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(again.status).toBe(409);
+    const body = (await again.json()) as { error: { code: string; message: string } };
+    expect(body.error.code).toBe("name_taken");
+    expect(body.error.message).toBe("an account with that user name already exists");
   });
 
   it("password too short -> 400 invalid_body", async () => {
     const res = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { email: "short@example.com", password: "short", displayName: "S" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { userName: "short", password: "short", displayName: "S" }, { "x-forwarded-for": nextIp() }),
     );
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
@@ -213,17 +288,17 @@ describe("signup + me", () => {
       return realMint(rec);
     };
     const res = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { email: "partial@example.com", password: "correct-horse-battery", displayName: "Partial" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { userName: "partial", password: "correct-horse-battery", displayName: "Partial" }, { "x-forwarded-for": nextIp() }),
     );
     expect(res.status).toBe(201);
     expect(res.headers.get("set-cookie")).toBeNull();
     const body = (await res.json()) as { userId: string; signedIn: boolean };
     expect(body.signedIn).toBe(false);
-    expect(await rig.store.getAccountUserByEmail("partial@example.com")).not.toBeNull();
+    expect(await rig.store.getAccountUserByName("partial")).not.toBeNull();
 
     // The account exists and logs in normally (the wrapper now delegates).
     const loginRes = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { email: "partial@example.com", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "partial", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
     );
     expect(loginRes.status).toBe(200);
     expect(loginRes.headers.get("set-cookie")).toContain("msw_session=");
@@ -234,11 +309,11 @@ describe("signup + me", () => {
 // login / logout / expiry / Bearer
 
 describe("login + logout + expiry", () => {
-  it("login happy path sets the cookie; wrong password and unknown email are byte-identical 401s", async () => {
-    const acct = await createAccount("login@example.com");
+  it("login happy path sets the cookie; wrong password and unknown user name are byte-identical 401s", async () => {
+    const acct = await createAccount("login");
 
     const okRes = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { email: "LOGIN@example.com", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "LOGIN", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
     );
     expect(okRes.status).toBe(200);
     expect(okRes.headers.get("set-cookie")).toContain("msw_session=");
@@ -247,10 +322,10 @@ describe("login + logout + expiry", () => {
     expect(okBody.displayName).toBe("Test User");
 
     const wrongRes = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { email: "login@example.com", password: "wrong-password-1" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "login", password: "wrong-password-1" }, { "x-forwarded-for": nextIp() }),
     );
     const unknownRes = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { email: "ghost@example.com", password: "wrong-password-1" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "ghost", password: "wrong-password-1" }, { "x-forwarded-for": nextIp() }),
     );
     expect(wrongRes.status).toBe(401);
     expect(unknownRes.status).toBe(401);
@@ -262,7 +337,7 @@ describe("login + logout + expiry", () => {
   });
 
   it("logout deletes the session and clears the cookie; me -> 401 afterwards", async () => {
-    const acct = await createAccount("logout@example.com");
+    const acct = await createAccount("logout");
     const res = await logoutRoute.POST(
       new Request("http://tracker.local/api/v1/account/logout", {
         method: "POST",
@@ -284,7 +359,7 @@ describe("login + logout + expiry", () => {
   });
 
   it("session expiry is row-aging: advancing the clock past the TTL kills the session", async () => {
-    const acct = await createAccount("expire@example.com");
+    const acct = await createAccount("expire");
     const before = await meRoute.GET(new Request("http://tracker.local/api/v1/account/me", { headers: withCookie(acct.token) }));
     expect(before.status).toBe(200);
     rig.advance(USER_SESSION_TTL_MS + 1);
@@ -293,7 +368,7 @@ describe("login + logout + expiry", () => {
   });
 
   it("Bearer header authenticates without a cookie", async () => {
-    const acct = await createAccount("bearer@example.com");
+    const acct = await createAccount("bearer");
     const res = await meRoute.GET(
       new Request("http://tracker.local/api/v1/account/me", { headers: { authorization: `Bearer ${acct.token}` } }),
     );
@@ -310,8 +385,8 @@ describe("login + logout + expiry", () => {
 
 describe("account devices/approve + machines", () => {
   it("end-to-end: claim + device confirm binds the installation; re-claim from another account -> 409; revoke frees it", async () => {
-    const owner = await createAccount("owner@example.com");
-    const rival = await createAccount("rival@example.com");
+    const owner = await createAccount("owner");
+    const rival = await createAccount("rival");
     const first = await startDeviceEnrollment();
     const { installationId, keys } = first;
 
@@ -371,7 +446,7 @@ describe("account devices/approve + machines", () => {
   });
 
   it("unknown code -> the admin approve route's 404 shape; approve without session -> 401", async () => {
-    const acct = await createAccount("unknown-code@example.com");
+    const acct = await createAccount("unknown-code");
     const res = await approveRoute.POST(
       jsonPost("/api/v1/account/devices/approve", { userCode: "ZZZZZZ99" }, { ...withCookie(acct.token), "x-forwarded-for": nextIp() }),
     );
@@ -385,7 +460,7 @@ describe("account devices/approve + machines", () => {
   });
 
   it("expired pairing code -> the same 404 unknown_request (no code-liveness oracle)", async () => {
-    const acct = await createAccount("expired-code@example.com");
+    const acct = await createAccount("expired-code");
     const { userCode } = await startDeviceEnrollment();
     rig.advance(DEVICE_CODE_TTL_MS + 1);
     const res = await approveRoute.POST(
@@ -398,8 +473,8 @@ describe("account devices/approve + machines", () => {
   });
 
   it("label rename works and 404s for machines you do not own", async () => {
-    const acct = await createAccount("rename@example.com");
-    const other = await createAccount("other@example.com");
+    const acct = await createAccount("rename");
+    const other = await createAccount("other");
     const enrollment = await startDeviceEnrollment();
     const { installationId } = enrollment;
     await claimAndConfirm(acct.token, enrollment, "Workstation");
@@ -476,7 +551,7 @@ describe("claim handshake", () => {
   }
 
   it("an unconfirmed claim gates complete: claim_pending with the masked claimer; confirm releases the session", async () => {
-    const owner = await createAccount("claimer@example.com");
+    const owner = await createAccount("claimer");
     const machine = await startDeviceEnrollment();
 
     const claimRes = await approveRoute.POST(
@@ -489,7 +564,7 @@ describe("claim handshake", () => {
       signedRequest(machine.keys, machine.installationId, "", "/api/v1/auth/device/complete", JSON.stringify({ deviceCode: machine.deviceCode }), rig.ctx.now, { ip: nextIp() }),
     );
     expect(pendingRes.status).toBe(200);
-    expect(await pendingRes.json()).toEqual({ status: "claim_pending", claimedBy: "c***@example.com" });
+    expect(await pendingRes.json()).toEqual({ status: "claim_pending", claimedBy: "c***" });
 
     // Confirm; the next complete mints the session normally.
     const confirmRes = await claimConfirmRoute.POST(
@@ -504,8 +579,8 @@ describe("claim handshake", () => {
   });
 
   it("a rival's pending claim blocks the owner's claim -> 409 already_claimed", async () => {
-    const owner = await createAccount("real-owner@example.com");
-    const rival = await createAccount("code-thief@example.com");
+    const owner = await createAccount("real-owner");
+    const rival = await createAccount("code-thief");
     const machine = await startDeviceEnrollment();
 
     // The leaked userCode lets the rival CLAIM — but only pending.
@@ -523,8 +598,8 @@ describe("claim handshake", () => {
   });
 
   it("device denies the claim -> cleared, nothing bound, the right owner can re-claim the same code", async () => {
-    const owner = await createAccount("denied-owner@example.com");
-    const rival = await createAccount("denied-rival@example.com");
+    const owner = await createAccount("denied-owner");
+    const rival = await createAccount("denied-rival");
     const machine = await startDeviceEnrollment();
 
     await approveRoute.POST(
@@ -548,7 +623,7 @@ describe("claim handshake", () => {
   });
 
   it("claim-confirm signed by a DIFFERENT installation's key -> 401; confirm with no pending claim -> 404", async () => {
-    const owner = await createAccount("cc-edges@example.com");
+    const owner = await createAccount("cc-edges");
     const machine = await startDeviceEnrollment();
     const stranger = await startDeviceEnrollment();
 
@@ -576,11 +651,11 @@ describe("claim handshake", () => {
 
 describe("sessions revoke-all + account directory", () => {
   it("revoke-all deletes every session of the user (this browser included) and only theirs", async () => {
-    const acct = await createAccount("everywhere@example.com");
-    const other = await createAccount("other-device@example.com");
+    const acct = await createAccount("everywhere");
+    const other = await createAccount("other-device");
     // A second session for the same user (another browser): login again.
     const secondLogin = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { email: "everywhere@example.com", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "everywhere", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
     );
     expect(secondLogin.status).toBe(200);
     const secondToken = sessionTokenOf(secondLogin);
@@ -597,8 +672,8 @@ describe("sessions revoke-all + account directory", () => {
   });
 
   it("directory: a bound machine sees its account's ACTIVE machines with signaling ids; unbound -> the same 404", async () => {
-    const owner = await createAccount("dir-owner@example.com");
-    const outsider = await createAccount("dir-outsider@example.com");
+    const owner = await createAccount("dir-owner");
+    const outsider = await createAccount("dir-outsider");
 
     // Machine A: enrolled + bound (label from the claim).
     const keysA = makeKeypair();
@@ -681,17 +756,17 @@ describe("admin reset-password", () => {
   it("changes the hash and kills live sessions: old password fails, pre-reset cookie dies, new works", async () => {
     const adminRig = makeRig({ accountSignupOpen: true, adminToken: "test-admin-token" });
     rig = adminRig;
-    const acct = await createAccount("reset@example.com");
+    const acct = await createAccount("reset");
 
     // The cookie minted before the reset must die with the password.
     const meBefore = await meRoute.GET(new Request("http://tracker.local/api/v1/account/me", { headers: withCookie(acct.token) }));
     expect(meBefore.status).toBe(200);
 
-    const denied = await resetRoute.POST(jsonPost("/api/v1/admin/account/reset-password", { email: "reset@example.com", newPassword: "brand-new-password" }));
+    const denied = await resetRoute.POST(jsonPost("/api/v1/admin/account/reset-password", { userName: "reset", newPassword: "brand-new-password" }));
     expect(denied.status).toBe(403);
 
     const res = await resetRoute.POST(
-      jsonPost("/api/v1/admin/account/reset-password", { email: "reset@example.com", newPassword: "brand-new-password" }, { "x-msp-admin": "test-admin-token" }),
+      jsonPost("/api/v1/admin/account/reset-password", { userName: "reset", newPassword: "brand-new-password" }, { "x-msp-admin": "test-admin-token" }),
     );
     expect(res.status).toBe(200);
     expect(((await res.json()) as { ok: boolean }).ok).toBe(true);
@@ -700,16 +775,16 @@ describe("admin reset-password", () => {
     expect(meAfter.status).toBe(401);
 
     const oldLogin = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { email: "reset@example.com", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "reset", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
     );
     expect(oldLogin.status).toBe(401);
     const newLogin = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { email: "reset@example.com", password: "brand-new-password" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "reset", password: "brand-new-password" }, { "x-forwarded-for": nextIp() }),
     );
     expect(newLogin.status).toBe(200);
 
     const unknown = await resetRoute.POST(
-      jsonPost("/api/v1/admin/account/reset-password", { email: "ghost@example.com", newPassword: "brand-new-password" }, { "x-msp-admin": "test-admin-token" }),
+      jsonPost("/api/v1/admin/account/reset-password", { userName: "ghost", newPassword: "brand-new-password" }, { "x-msp-admin": "test-admin-token" }),
     );
     expect(unknown.status).toBe(404);
     expect(((await unknown.json()) as { error: { code: string } }).error.code).toBe("unknown_machine");
@@ -728,7 +803,7 @@ describe("token precedence and cookie parsing", () => {
   });
 
   it("stale cookie + valid Bearer authenticates via the Bearer", async () => {
-    const acct = await createAccount("precedence@example.com");
+    const acct = await createAccount("precedence");
     const res = await meRoute.GET(
       new Request("http://tracker.local/api/v1/account/me", {
         headers: { cookie: `msw_session=${DEAD}`, authorization: `Bearer ${acct.token}`, "x-forwarded-for": nextIp() },
@@ -738,7 +813,7 @@ describe("token precedence and cookie parsing", () => {
   });
 
   it("cookie is read mid-header (a=1; msw_session=<tok>; b=2)", async () => {
-    const acct = await createAccount("mid-cookie@example.com");
+    const acct = await createAccount("mid-cookie");
     const res = await meRoute.GET(
       new Request("http://tracker.local/api/v1/account/me", {
         headers: { cookie: `a=1; msw_session=${acct.token}; b=2`, "x-forwarded-for": nextIp() },
@@ -748,7 +823,7 @@ describe("token precedence and cookie parsing", () => {
   });
 
   it("duplicate msw_session cookies: the LAST occurrence wins", async () => {
-    const acct = await createAccount("last-wins@example.com");
+    const acct = await createAccount("last-wins");
     const lastValid = await meRoute.GET(
       new Request("http://tracker.local/api/v1/account/me", {
         headers: { cookie: `msw_session=${DEAD}; msw_session=${acct.token}`, "x-forwarded-for": nextIp() },
@@ -773,14 +848,14 @@ describe("content-type gate on the new account POST routes", () => {
         body: JSON.stringify(body),
       });
     const signupRes = await signupRoute.POST(
-      plainPost("/api/v1/account/signup", { email: "ct@example.com", password: "correct-horse-battery", displayName: "CT" }),
+      plainPost("/api/v1/account/signup", { userName: "ct-user", password: "correct-horse-battery", displayName: "CT" }),
     );
     expect(signupRes.status).toBe(400);
     expect(((await signupRes.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
-    expect(await rig.store.getAccountUserByEmail("ct@example.com")).toBeNull();
+    expect(await rig.store.getAccountUserByName("ct-user")).toBeNull();
 
     const loginRes = await loginRoute.POST(
-      plainPost("/api/v1/account/login", { email: "x@example.com", password: "whatever-1" }),
+      plainPost("/api/v1/account/login", { userName: "plain-user", password: "whatever-1" }),
     );
     expect(loginRes.status).toBe(400);
     expect(((await loginRes.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
@@ -790,7 +865,7 @@ describe("content-type gate on the new account POST routes", () => {
       new Request("http://tracker.local/api/v1/account/signup", {
         method: "POST",
         headers: { "content-type": "application/json; charset=utf-8", "x-forwarded-for": nextIp() },
-        body: JSON.stringify({ email: "charset@example.com", password: "correct-horse-battery", displayName: "CS" }),
+        body: JSON.stringify({ userName: "charset", password: "correct-horse-battery", displayName: "CS" }),
       }),
     );
     expect(charsetRes.status).toBe(201);
@@ -810,12 +885,12 @@ describe("F6 account bucket: 20/min per IP", () => {
       lastStatus = res.status;
     }
     const res = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { email: "21st@example.com", password: "correct-horse-battery", displayName: "Late" }, ip),
+      jsonPost("/api/v1/account/signup", { userName: "21st", password: "correct-horse-battery", displayName: "Late" }, ip),
     );
     expect(res.status).toBe(429);
     expect(lastStatus).toBe(400);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("rate_limited");
     // the 429th created nothing
-    expect(await rig.store.getAccountUserByEmail("21st@example.com")).toBeNull();
+    expect(await rig.store.getAccountUserByName("21st")).toBeNull();
   });
 });

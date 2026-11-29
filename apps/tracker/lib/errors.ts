@@ -19,7 +19,7 @@ export type ErrorCode =
   | "no_capability"
   | "ineligible"
   | "balance_exceeded"
-  | "email_taken"
+  | "name_taken"
   | "invalid_credentials"
   | "signup_closed"
   | "already_bound"
@@ -46,7 +46,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   lease_expired: 410,
   no_capability: 403,
   ineligible: 403,
-  email_taken: 409,
+  name_taken: 409,
   invalid_credentials: 401,
   signup_closed: 403,
   already_bound: 409,

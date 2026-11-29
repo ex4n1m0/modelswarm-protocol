@@ -1,10 +1,10 @@
-// POST /api/v1/admin/account/reset-password — ops password recovery until
-// email infra exists: the owner (X-MSP-Admin) sets a new password hash for
-// a known email. Unknown email → 404 unknown_machine. Since ADR-046
-// (security review S1) the reset ALSO ends every machine binding and
-// device session of the account: a stolen password lets a machine join by
-// itself, so a reset that left those bindings alive would recover nothing.
-// Each machine shows its sign-in card again.
+// POST /api/v1/admin/account/reset-password — ops password recovery (no
+// self-service reset exists): the owner (X-MSP-Admin) sets a new password
+// hash for a known user name. Unknown user name → 404 unknown_machine.
+// Since ADR-046 (security review S1) the reset ALSO ends every machine
+// binding and device session of the account: a stolen password lets a
+// machine join by itself, so a reset that left those bindings alive would
+// recover nothing. Each machine shows its sign-in card again.
 
 import { getTrackerContext } from "@/lib/context";
 import { jsonErrorFor, jsonOk, logEvent } from "@/lib/errors";
@@ -24,9 +24,9 @@ export async function POST(req: Request): Promise<Response> {
   if (!guarded.ok) return guarded.response;
   const { body } = guarded;
 
-  const user = await ctx.store.getAccountUserByEmail(body.email);
+  const user = await ctx.store.getAccountUserByName(body.userName);
   if (!user) {
-    return jsonErrorFor("unknown_machine", "no account with that email");
+    return jsonErrorFor("unknown_machine", "no account with that user name");
   }
   // The machines go first (security review): a failure between the two
   // steps must leave the bindings ended with the OLD password still valid —

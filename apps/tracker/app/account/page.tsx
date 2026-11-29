@@ -8,7 +8,7 @@ import { useEffect, useState } from "react";
 
 interface Me {
   userId: string;
-  email: string;
+  userName: string;
   displayName: string;
   createdAt: string;
 }
@@ -204,7 +204,7 @@ export default function AccountDashboardPage() {
         {loadError && <p role="alert" style={{ color: "#E07A7A", fontSize: "0.85rem" }}>{loadError}</p>}
         {me && (
           <p style={{ color: "var(--text-2)", fontSize: "0.9rem", margin: "0 0 1.2rem" }}>
-            {me.displayName} <span style={{ color: "var(--text-3)" }}>· {me.email}</span>
+            {me.displayName} <span style={{ color: "var(--text-3)" }}>· {me.userName}</span>
           </p>
         )}
 

@@ -243,10 +243,12 @@ export type InsertModelRequestResult = "inserted" | "duplicate";
 
 // -- website accounts (migration 0008) ----------------------------------------
 
-/** Website account user: email + self-describing scrypt password hash. */
+/** Website account user: user name (the identifier; lower-cased by the
+ *  request schemas, compared exactly here — migration 0012 renamed the
+ *  column from `email`) + self-describing scrypt password hash. */
 export interface AccountUserRecord {
   userId: string;
-  email: string;
+  userName: string;
   passwordHash: string;
   displayName: string;
   createdAt: number;
@@ -501,10 +503,10 @@ export interface TrackerStore {
   }): Promise<void>;
 
   // -- website accounts (migration 0008) -----------------------------------------
-  /** Insert an account user; duplicates (unique email) throw — routes check
-   *  getAccountUserByEmail first and map the throw to 409 email_taken. */
+  /** Insert an account user; duplicates (unique user name) throw — routes
+   *  check getAccountUserByName first and map the throw to 409 name_taken. */
   createAccountUser(rec: AccountUserRecord): Promise<void>;
-  getAccountUserByEmail(email: string): Promise<AccountUserRecord | null>;
+  getAccountUserByName(userName: string): Promise<AccountUserRecord | null>;
   getAccountUserById(userId: string): Promise<AccountUserRecord | null>;
   /** Admin password reset: swap the hash AND delete every user_sessions
    *  row of that user — a reset that left a stolen 30-day cookie alive
@@ -607,7 +609,7 @@ export class MemoryStore implements TrackerStore {
   private blocked = new Map<string, string>();
   private auditEpochs = new Map<string, number>();
   private accountUsers = new Map<string, AccountUserRecord>(); // key: userId
-  private accountUsersByEmail = new Map<string, string>(); // email -> userId
+  private accountUsersByName = new Map<string, string>(); // userName -> userId
   private userSessions = new Map<string, UserSessionRecord>();
   private accountMachines = new Map<string, AccountMachineRecord>(); // key: `${userId}:${installationId}`
   private sessionAuthorizations: Array<{
@@ -1381,18 +1383,18 @@ export class MemoryStore implements TrackerStore {
   }
 
   async createAccountUser(rec: AccountUserRecord): Promise<void> {
-    // Mirrors the Pg unique violation on email: duplicates throw, the route
-    // checks first and maps the throw to 409 email_taken. (userId is a
+    // Mirrors the Pg unique violation on user_name: duplicates throw, the
+    // route checks first and maps the throw to 409 name_taken. (userId is a
     // 128-bit random id — collisions are not a practical path.)
-    if (this.accountUsersByEmail.has(rec.email)) {
-      throw new Error("email_taken");
+    if (this.accountUsersByName.has(rec.userName)) {
+      throw new Error("name_taken");
     }
     this.accountUsers.set(rec.userId, { ...rec });
-    this.accountUsersByEmail.set(rec.email, rec.userId);
+    this.accountUsersByName.set(rec.userName, rec.userId);
   }
 
-  async getAccountUserByEmail(email: string): Promise<AccountUserRecord | null> {
-    const userId = this.accountUsersByEmail.get(email);
+  async getAccountUserByName(userName: string): Promise<AccountUserRecord | null> {
+    const userId = this.accountUsersByName.get(userName);
     const rec = userId ? this.accountUsers.get(userId) : undefined;
     return rec ? { ...rec } : null;
   }
@@ -2778,7 +2780,7 @@ export class PgStore implements TrackerStore {
   private static rowToAccountUser(row: Record<string, unknown>): AccountUserRecord {
     return {
       userId: row.user_id as string,
-      email: row.email as string,
+      userName: row.user_name as string,
       passwordHash: row.password_hash as string,
       displayName: row.display_name as string,
       createdAt: (row.created_at as Date).getTime(),
@@ -2804,20 +2806,20 @@ export class PgStore implements TrackerStore {
   }
 
   async createAccountUser(rec: AccountUserRecord): Promise<void> {
-    // A duplicate email raises Pg 23505 here — the route checked first and
-    // maps this throw to 409 email_taken.
+    // A duplicate user name raises Pg 23505 here — the route checked first
+    // and maps this throw to 409 name_taken.
     await this.query(
-      `INSERT INTO account_users (user_id, email, password_hash, display_name, created_at)
+      `INSERT INTO account_users (user_id, user_name, password_hash, display_name, created_at)
        VALUES ($1, $2, $3, $4, $5)`,
-      [rec.userId, rec.email, rec.passwordHash, rec.displayName, PgStore.iso(rec.createdAt)],
+      [rec.userId, rec.userName, rec.passwordHash, rec.displayName, PgStore.iso(rec.createdAt)],
     );
   }
 
-  async getAccountUserByEmail(email: string): Promise<AccountUserRecord | null> {
+  async getAccountUserByName(userName: string): Promise<AccountUserRecord | null> {
     const rows = await this.query(
-      `SELECT user_id, email, password_hash, display_name, created_at
-       FROM account_users WHERE email = $1`,
-      [email],
+      `SELECT user_id, user_name, password_hash, display_name, created_at
+       FROM account_users WHERE user_name = $1`,
+      [userName],
     );
     const row = rows[0];
     return row ? PgStore.rowToAccountUser(row as Record<string, unknown>) : null;
@@ -2825,7 +2827,7 @@ export class PgStore implements TrackerStore {
 
   async getAccountUserById(userId: string): Promise<AccountUserRecord | null> {
     const rows = await this.query(
-      `SELECT user_id, email, password_hash, display_name, created_at
+      `SELECT user_id, user_name, password_hash, display_name, created_at
        FROM account_users WHERE user_id = $1`,
       [userId],
     );

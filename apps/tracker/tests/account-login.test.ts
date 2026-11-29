@@ -1,5 +1,5 @@
 // Device sign-in (ADR-046): POST /api/v1/auth/device/login and /logout — the
-// DeepMulti client proves the account (email + password) and itself (the
+// DeepMulti client proves the account (user name + password) and itself (the
 // signed envelope) in one request, and the machine joins the account with no
 // dashboard approval. Same rig as tests/account.test.ts: real route handlers
 // with Request objects against MemoryStore via makeRig.
@@ -14,7 +14,7 @@ import * as machineHeartbeatRoute from "@/app/api/v1/account/machines/[installat
 import * as deviceStart from "@/app/api/v1/auth/device/start/route";
 import * as loginRoute from "@/app/api/v1/auth/device/login/route";
 import * as logoutRoute from "@/app/api/v1/auth/device/logout/route";
-import { ACCOUNT_SESSION_TTL_MS } from "@/lib/constants";
+import { ACCOUNT_SESSION_TTL_MS, LOGIN_FAILURES_PER_NAME_PER_MINUTE } from "@/lib/constants";
 import type { KeyPair } from "@/lib/crypto";
 import { keyPairIds, makeKeypair, makeRig, signedRequest } from "./helpers";
 
@@ -39,9 +39,9 @@ function jsonPost(path: string, body: unknown, headers: Record<string, string> =
   });
 }
 
-async function createAccount(email: string, displayName = "Test User"): Promise<{ userId: string; cookie: string }> {
+async function createAccount(userName: string, displayName = "Test User"): Promise<{ userId: string; cookie: string }> {
   const res = await signupRoute.POST(
-    jsonPost("/api/v1/account/signup", { email, password: PASSWORD, displayName }, { "x-forwarded-for": nextIp() }),
+    jsonPost("/api/v1/account/signup", { userName, password: PASSWORD, displayName }, { "x-forwarded-for": nextIp() }),
   );
   if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${await res.text()}`);
   const body = (await res.json()) as { userId: string };
@@ -74,11 +74,11 @@ interface SignedIn extends Device {
 
 async function signIn(
   device: Device,
-  email: string,
+  userName: string,
   password: unknown = PASSWORD,
   move = false,
 ): Promise<Response> {
-  const body: Record<string, unknown> = { email, password };
+  const body: Record<string, unknown> = { userName, password };
   if (move) body.move = true;
   return loginRoute.POST(
     signedRequest(
@@ -93,8 +93,8 @@ async function signIn(
   );
 }
 
-async function signInOk(device: Device, email: string): Promise<SignedIn> {
-  const res = await signIn(device, email);
+async function signInOk(device: Device, userName: string): Promise<SignedIn> {
+  const res = await signIn(device, userName);
   if (res.status !== 200) throw new Error(`login failed: ${res.status} ${await res.text()}`);
   const body = (await res.json()) as { token: string };
   return { ...device, session: body.token };
@@ -130,16 +130,16 @@ async function machinesOf(cookie: string): Promise<Array<{ installationId: strin
 }
 
 describe("device login (ADR-046)", () => {
-  it("signs a machine into an account by itself: the binding, an account session, and a directory row — no dashboard approval", async () => {
-    const acct = await createAccount("alice@example.com");
+  it("signs a machine into an account by itself, the user name typed in another case: the binding, an account session, and a directory row — no dashboard approval", async () => {
+    const acct = await createAccount("Alice");
     const device = await introduceDevice();
 
-    const res = await signIn(device, "Alice@Example.com"); // the schema lower-cases the email
+    const res = await signIn(device, "aLiCe"); // the schema lower-cases the user name
     expect(res.status).toBe(200);
-    const body = (await res.json()) as { token: string; expiresAt: string; account: { userId: string; email: string; displayName: string } };
+    const body = (await res.json()) as { token: string; expiresAt: string; account: { userId: string; userName: string; displayName: string } };
     expect(body.token).toMatch(/^[0-9a-f]{64}$/);
     expect(Date.parse(body.expiresAt) - rig.nowMs).toBe(ACCOUNT_SESSION_TTL_MS);
-    expect(body.account).toEqual({ userId: acct.userId, email: "alice@example.com", displayName: "Test User" });
+    expect(body.account).toEqual({ userId: acct.userId, userName: "alice", displayName: "Test User" });
 
     // The website's machine list shows it active, with no owner-set label.
     const rows = await machinesOf(acct.cookie);
@@ -153,12 +153,12 @@ describe("device login (ADR-046)", () => {
     expect(dirBody.machines.map((m) => m.installationId)).toEqual([device.installationId]);
   });
 
-  it("a wrong password and an unknown email answer the byte-identical 401, and nothing is bound", async () => {
-    const acct = await createAccount("alice@example.com");
+  it("a wrong password and an unknown user name answer the byte-identical 401, and nothing is bound", async () => {
+    const acct = await createAccount("alice");
     const device = await introduceDevice();
 
-    const wrong = await signIn(device, "alice@example.com", "not-the-password");
-    const unknown = await signIn(device, "nobody@example.com", PASSWORD);
+    const wrong = await signIn(device, "alice", "not-the-password");
+    const unknown = await signIn(device, "nobody", PASSWORD);
     const wrongText = await wrong.text();
     expect(wrong.status).toBe(401);
     expect(unknown.status).toBe(401);
@@ -168,18 +168,18 @@ describe("device login (ADR-046)", () => {
   });
 
   it("only an introduced key may sign in: an unknown installation and a tampered body are refused, and no password check runs for them", async () => {
-    await createAccount("alice@example.com");
+    await createAccount("alice");
     const keys = makeKeypair();
     const { installationId } = keyPairIds(keys);
     const stranger = { keys, installationId };
 
-    const unknown = await signIn(stranger, "alice@example.com");
+    const unknown = await signIn(stranger, "alice");
     expect(unknown.status).toBe(401);
     expect(((await unknown.json()) as { error: { code: string } }).error.code).toBe("unknown_installation");
 
     const device = await introduceDevice();
     const tampered = await loginRoute.POST(
-      signedRequest(device.keys, device.installationId, "", "/api/v1/auth/device/login", JSON.stringify({ email: "alice@example.com", password: PASSWORD }), rig.ctx.now, {
+      signedRequest(device.keys, device.installationId, "", "/api/v1/auth/device/login", JSON.stringify({ userName: "alice", password: PASSWORD }), rig.ctx.now, {
         ip: nextIp(),
         tamperBodyDigest: true,
       }),
@@ -188,20 +188,20 @@ describe("device login (ADR-046)", () => {
     expect(((await tampered.json()) as { error: { code: string } }).error.code).toBe("unauthorized");
   });
 
-  it("a machine active under another account is refused with the owner's masked email; move:true moves it", async () => {
-    const alice = await createAccount("alice@example.com");
-    const bob = await createAccount("bob@example.com");
+  it("a machine active under another account is refused with the owner's masked user name (a***); move:true moves it", async () => {
+    const alice = await createAccount("alice");
+    const bob = await createAccount("bob");
     const device = await introduceDevice();
-    await signInOk(device, "alice@example.com");
+    await signInOk(device, "alice");
 
-    const refused = await signIn(device, "bob@example.com");
+    const refused = await signIn(device, "bob");
     expect(refused.status).toBe(409);
     const refusedBody = (await refused.json()) as { error: { code: string; message: string } };
     expect(refusedBody.error.code).toBe("already_bound");
-    expect(refusedBody.error.message).toBe("device is already bound to another account (a***@example.com)");
+    expect(refusedBody.error.message).toBe("device is already bound to another account (a***)");
     expect((await machinesOf(alice.cookie))[0]?.status).toBe("active");
 
-    const moved = await signIn(device, "bob@example.com", PASSWORD, true);
+    const moved = await signIn(device, "bob", PASSWORD, true);
     expect(moved.status).toBe(200);
     expect((await machinesOf(alice.cookie))[0]?.status).toBe("revoked");
     const bobs = await machinesOf(bob.cookie);
@@ -209,13 +209,13 @@ describe("device login (ADR-046)", () => {
   });
 
   it("signing in again under the same account keeps the binding and an owner-set label, with a fresh token each time", async () => {
-    const acct = await createAccount("alice@example.com");
+    const acct = await createAccount("alice");
     const device = await introduceDevice();
-    const first = await signInOk(device, "alice@example.com");
+    const first = await signInOk(device, "alice");
     await rig.store.setAccountMachineLabel(acct.userId, device.installationId, "Office");
     rig.advance(60_000); // a fresh per-installation rate window
 
-    const second = await signInOk(device, "alice@example.com");
+    const second = await signInOk(device, "alice");
     expect(second.session).not.toBe(first.session);
     const rows = await machinesOf(acct.cookie);
     expect(rows).toHaveLength(1);
@@ -226,86 +226,149 @@ describe("device login (ADR-046)", () => {
   });
 
   it("six sign-in attempts per installation per minute, then 429 — from any IP", async () => {
-    await createAccount("alice@example.com");
+    await createAccount("alice");
     const device = await introduceDevice();
-    // A different email each time, so only the installation's bucket fills.
+    // A different user name each time, so only the installation's bucket fills.
     for (let attempt = 0; attempt < 6; attempt += 1) {
-      expect((await signIn(device, `nobody${attempt}@example.com`, "wrong")).status).toBe(401);
+      expect((await signIn(device, `nobody${attempt}`, "wrong")).status).toBe(401);
     }
-    const seventh = await signIn(device, "alice@example.com", PASSWORD);
+    const seventh = await signIn(device, "alice", PASSWORD);
     expect(seventh.status).toBe(429);
     expect(((await seventh.json()) as { error: { code: string } }).error.code).toBe("rate_limited");
 
     // The window rolls over with the clock: the right password then works.
     rig.advance(60_000);
-    expect((await signIn(device, "alice@example.com")).status).toBe(200);
+    expect((await signIn(device, "alice")).status).toBe(200);
   });
 
-  it("five failed sign-ins per EMAIL per minute, whoever asks — a fresh key and a fresh IP change nothing", async () => {
-    await createAccount("alice@example.com");
+  it("five failed sign-ins per USER NAME per minute, whoever asks — a fresh key and a fresh IP change nothing", async () => {
+    await createAccount("alice");
     // Three devices, each with its own installation bucket, all naming the same account.
     const devices = [await introduceDevice(), await introduceDevice(), await introduceDevice()];
     for (let attempt = 0; attempt < 5; attempt += 1) {
-      expect((await signIn(devices[attempt % 2]!, "alice@example.com", "wrong")).status).toBe(401);
+      expect((await signIn(devices[attempt % 2]!, "alice", "wrong")).status).toBe(401);
     }
-    const sixth = await signIn(devices[2]!, "alice@example.com", PASSWORD);
+    const sixth = await signIn(devices[2]!, "alice", PASSWORD);
     expect(sixth.status).toBe(429);
     expect(((await sixth.json()) as { error: { code: string } }).error.code).toBe("rate_limited");
 
     // Another account is not affected, and the window rolls over with the clock.
-    await createAccount("bob@example.com");
-    expect((await signIn(devices[2]!, "bob@example.com")).status).toBe(200);
+    await createAccount("bob");
+    expect((await signIn(devices[2]!, "bob")).status).toBe(200);
     rig.advance(60_000);
     // devices[2] is bob's now; a device that only failed signs in as alice.
-    expect((await signIn(devices[0]!, "alice@example.com")).status).toBe(200);
+    expect((await signIn(devices[0]!, "alice")).status).toBe(200);
   });
 
-  it("the website's login counts the same failures per email", async () => {
-    await createAccount("alice@example.com");
+  it("the website's login counts the same failures per user name", async () => {
+    await createAccount("alice");
     for (let attempt = 0; attempt < 5; attempt += 1) {
       expect(
         (
           await websiteLoginRoute.POST(
-            jsonPost("/api/v1/account/login", { email: "alice@example.com", password: "wrong" }, { "x-forwarded-for": nextIp() }),
+            jsonPost("/api/v1/account/login", { userName: "alice", password: "wrong" }, { "x-forwarded-for": nextIp() }),
           )
         ).status,
       ).toBe(401);
     }
     const sixth = await websiteLoginRoute.POST(
-      jsonPost("/api/v1/account/login", { email: "alice@example.com", password: PASSWORD }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "alice", password: PASSWORD }, { "x-forwarded-for": nextIp() }),
     );
     expect(sixth.status).toBe(429);
   });
 
-  it("the sign-in answer may not be cached", async () => {
-    await createAccount("alice@example.com");
+  it("the per-name failure bucket keys on the LOWER-CASED name: failures typed in any case fill one bucket", async () => {
+    await createAccount("Alice");
     const device = await introduceDevice();
-    const res = await signIn(device, "alice@example.com");
+    for (const typed of ["Alice", "ALICE", "aLiCe", "alice", "AlIcE"]) {
+      expect((await signIn(device, typed, "wrong")).status).toBe(401);
+    }
+    // Five failures under ONE key — the one the schema normalizes to. No
+    // bucket exists under any spelling the caller used.
+    expect(rig.ctx.limiter.reached("login-fail:alice", LOGIN_FAILURES_PER_NAME_PER_MINUTE)).toBe(true);
+    for (const typed of ["Alice", "ALICE", "aLiCe", "AlIcE"]) {
+      expect(rig.ctx.limiter.reached(`login-fail:${typed}`, 1), typed).toBe(false);
+    }
+    // So the next attempt is refused, right password or not, in any case.
+    expect((await signIn(device, "alICe")).status).toBe(429);
+
+    // The website's login writes to the same lower-cased key.
+    await createAccount("Bob");
+    for (const typed of ["Bob", "BOB", "bOb", "boB", "bob"]) {
+      expect(
+        (
+          await websiteLoginRoute.POST(
+            jsonPost("/api/v1/account/login", { userName: typed, password: "wrong" }, { "x-forwarded-for": nextIp() }),
+          )
+        ).status,
+      ).toBe(401);
+    }
+    expect(rig.ctx.limiter.reached("login-fail:bob", LOGIN_FAILURES_PER_NAME_PER_MINUTE)).toBe(true);
+    expect(rig.ctx.limiter.reached("login-fail:Bob", 1)).toBe(false);
+    const refused = await websiteLoginRoute.POST(
+      jsonPost("/api/v1/account/login", { userName: "BoB", password: PASSWORD }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(refused.status).toBe(429);
+  });
+
+  it("the user name is case-insensitive on both sign-ins: signed up as \"Alice\", the website and the device sign in as \"alice\"", async () => {
+    const acct = await createAccount("Alice");
+    const device = await introduceDevice();
+
+    const web = await websiteLoginRoute.POST(
+      jsonPost("/api/v1/account/login", { userName: "ALICE", password: PASSWORD }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(web.status).toBe(200);
+    const token = /msw_session=([0-9a-f]+)/.exec(web.headers.get("set-cookie") ?? "")?.[1];
+    expect(token, "the website signs in").toBeTruthy();
+    expect((await rig.store.getUserSession(token!))?.userId).toBe(acct.userId);
+
+    const res = await signIn(device, "alice");
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { account: { userId: string; userName: string } };
+    expect(body.account).toMatchObject({ userId: acct.userId, userName: "alice" });
+  });
+
+  it("a name that breaks the user-name rule is refused before any password check: 400 invalid_body, nothing bound", async () => {
+    const acct = await createAccount("alice");
+    const device = await introduceDevice();
+    for (const userName of ["alice@example.com", "al ice", "al", "-alice"]) {
+      const res = await signIn(device, userName);
+      expect(res.status, JSON.stringify(userName)).toBe(400);
+      expect(((await res.json()) as { error: { code: string } }).error.code, JSON.stringify(userName)).toBe("invalid_body");
+    }
+    expect(await machinesOf(acct.cookie)).toEqual([]);
+  });
+
+  it("the sign-in answer may not be cached", async () => {
+    await createAccount("alice");
+    const device = await introduceDevice();
+    const res = await signIn(device, "alice");
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toBe("no-store");
   });
 
   it("a revoked machine that signs in again keeps the label its owner gave it", async () => {
-    const acct = await createAccount("alice@example.com");
+    const acct = await createAccount("alice");
     const device = await introduceDevice();
-    await signInOk(device, "alice@example.com");
+    await signInOk(device, "alice");
     await rig.store.setAccountMachineLabel(acct.userId, device.installationId, "Office");
     await rig.store.revokeAccountMachine(acct.userId, device.installationId);
     rig.advance(60_000);
 
-    expect((await signIn(device, "alice@example.com")).status).toBe(200);
+    expect((await signIn(device, "alice")).status).toBe(200);
     const again = await machinesOf(acct.cookie);
     expect(again).toHaveLength(1);
     expect(again[0]).toMatchObject({ status: "active", label: "Office" });
   });
 
   it("a password reset ends every machine of the account: bindings revoked, sessions dead", async () => {
-    await createAccount("alice@example.com");
-    const m = await signInOk(await introduceDevice(), "alice@example.com");
+    await createAccount("alice");
+    const m = await signInOk(await introduceDevice(), "alice");
     expect((await directory(m)).status).toBe(200);
 
     const res = await resetPasswordRoute.POST(
-      jsonPost("/api/v1/admin/account/reset-password", { email: "alice@example.com", newPassword: "a-new-password-123" }, { "x-msp-admin": "test-admin-token", "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/admin/account/reset-password", { userName: "alice", newPassword: "a-new-password-123" }, { "x-msp-admin": "test-admin-token", "x-forwarded-for": nextIp() }),
     );
     expect(res.status).toBe(200);
     expect(((await res.json()) as { devicesEnded: number }).devicesEnded).toBe(1);
@@ -314,7 +377,7 @@ describe("device login (ADR-046)", () => {
     // The reset also signed the website out (its sessions are gone): sign in
     // with the new password to see that the binding is revoked.
     const relogin = await websiteLoginRoute.POST(
-      jsonPost("/api/v1/account/login", { email: "alice@example.com", password: "a-new-password-123" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "alice", password: "a-new-password-123" }, { "x-forwarded-for": nextIp() }),
     );
     expect(relogin.status).toBe(200);
     const token = /msw_session=([0-9a-f]+)/.exec(relogin.headers.get("set-cookie") ?? "")?.[1];
@@ -323,9 +386,9 @@ describe("device login (ADR-046)", () => {
   });
 
   it("logout: the binding is revoked and the session dies — the directory answers 401, the heartbeat too, and the row shows revoked", async () => {
-    const acct = await createAccount("alice@example.com");
+    const acct = await createAccount("alice");
     const device = await introduceDevice();
-    const m = await signInOk(device, "alice@example.com");
+    const m = await signInOk(device, "alice");
     expect((await directory(m)).status).toBe(200);
 
     const res = await logoutRoute.POST(
@@ -340,11 +403,11 @@ describe("device login (ADR-046)", () => {
   });
 
   it("a sign-out that arrives after a newer sign-in ends only its own session — the binding stays", async () => {
-    const acct = await createAccount("alice@example.com");
+    const acct = await createAccount("alice");
     const device = await introduceDevice();
-    const older = await signInOk(device, "alice@example.com");
+    const older = await signInOk(device, "alice");
     rig.advance(60_000);
-    const newer = await signInOk(device, "alice@example.com");
+    const newer = await signInOk(device, "alice");
 
     // The OLDER session's sign-out lands now (security review: the request
     // is otherwise unconditional, and would revoke the newer binding).
@@ -365,9 +428,9 @@ describe("device login (ADR-046)", () => {
   });
 
   it("the heartbeat keeps an account machine signed in: thirty days ahead each time, past the first expiry, until a month without a heartbeat", async () => {
-    await createAccount("alice@example.com");
+    await createAccount("alice");
     const device = await introduceDevice();
-    const m = await signInOk(device, "alice@example.com");
+    const m = await signInOk(device, "alice");
     const firstExpiry = rig.nowMs + ACCOUNT_SESSION_TTL_MS;
 
     rig.advance(20 * DAY);
@@ -392,8 +455,8 @@ describe("device login (ADR-046)", () => {
   });
 
   it("a revoked machine's heartbeat is 404 and extends nothing", async () => {
-    const acct = await createAccount("alice@example.com");
-    const m = await signInOk(await introduceDevice(), "alice@example.com");
+    const acct = await createAccount("alice");
+    const m = await signInOk(await introduceDevice(), "alice");
     await rig.store.revokeAccountMachine(acct.userId, m.installationId);
 
     const before = (await rig.store.getSession(m.session))!.expiresAt;

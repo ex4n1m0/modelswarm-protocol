@@ -34,11 +34,11 @@ export const USER_SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
  *  heartbeat answer 404 from then on. */
 export const ACCOUNT_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
-/** Failed sign-ins allowed per account EMAIL per minute, on the website
+/** Failed sign-ins allowed per account USER NAME per minute, on the website
  *  login and the device login alike (ADR-046, security review S6). The
  *  other buckets key on an IP or an installation — both free to choose —
- *  while the email is the one thing a guesser must name. */
-export const LOGIN_FAILURES_PER_EMAIL_PER_MINUTE = 5;
+ *  while the user name is the one thing a guesser must name. */
+export const LOGIN_FAILURES_PER_NAME_PER_MINUTE = 5;
 
 /** Device enrollment code lifetime. */
 export const DEVICE_CODE_TTL_MS = 15 * 60 * 1000;

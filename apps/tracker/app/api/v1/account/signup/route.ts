@@ -1,4 +1,4 @@
-// POST /api/v1/account/signup — create a website account (email + scrypt
+// POST /api/v1/account/signup — create a website account (user name + scrypt
 // password) and log in immediately (30-day HttpOnly msw_session cookie).
 // Gated by the ACCOUNT_SIGNUP_OPEN flag (default closed; the owner flips it
 // at deploy). Rate class "account" (20/min/IP) is checked before any parse
@@ -20,7 +20,7 @@ export const dynamic = "force-dynamic";
 
 /** MemoryStore's marker error or Pg's unique_violation (23505). */
 function isDuplicateAccount(err: unknown): boolean {
-  if (err instanceof Error && err.message === "email_taken") return true;
+  if (err instanceof Error && err.message === "name_taken") return true;
   return typeof err === "object" && err !== null && (err as { code?: string }).code === "23505";
 }
 
@@ -34,8 +34,8 @@ export async function POST(req: Request): Promise<Response> {
   if (!ctx.accountSignupOpen) {
     return jsonErrorFor("signup_closed", "account signup is currently closed");
   }
-  if (await ctx.store.getAccountUserByEmail(body.email)) {
-    return jsonErrorFor("email_taken", "an account with that email already exists");
+  if (await ctx.store.getAccountUserByName(body.userName)) {
+    return jsonErrorFor("name_taken", "an account with that user name already exists");
   }
 
   const passwordHash = await hashPassword(body.password);
@@ -44,7 +44,7 @@ export async function POST(req: Request): Promise<Response> {
   try {
     await ctx.store.createAccountUser({
       userId,
-      email: body.email,
+      userName: body.userName,
       passwordHash,
       displayName: body.displayName,
       createdAt: now,
@@ -52,7 +52,7 @@ export async function POST(req: Request): Promise<Response> {
   } catch (err) {
     // Lost the uniqueness race — same answer as the check above.
     if (isDuplicateAccount(err)) {
-      return jsonErrorFor("email_taken", "an account with that email already exists");
+      return jsonErrorFor("name_taken", "an account with that user name already exists");
     }
     throw err;
   }
@@ -69,11 +69,11 @@ export async function POST(req: Request): Promise<Response> {
     });
   } catch (err) {
     logEvent("error", { event: "account_signup_session_mint_failed", userId, reason: err instanceof Error ? err.message : "unknown" });
-    return jsonOk({ userId, email: body.email, displayName: body.displayName, signedIn: false }, 201);
+    return jsonOk({ userId, userName: body.userName, displayName: body.displayName, signedIn: false }, 201);
   }
   logEvent("info", { event: "account_signup", userId });
   return withSessionCookie(
-    jsonOk({ userId, email: body.email, displayName: body.displayName, signedIn: true }, 201),
+    jsonOk({ userId, userName: body.userName, displayName: body.displayName, signedIn: true }, 201),
     sessionIssueCookie(token),
   );
 }

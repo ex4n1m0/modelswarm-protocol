@@ -6,6 +6,8 @@
 
 import { beforeEach, describe, expect, it } from "vitest";
 import * as signupRoute from "@/app/api/v1/account/signup/route";
+import * as websiteLoginRoute from "@/app/api/v1/account/login/route";
+import * as resetPasswordRoute from "@/app/api/v1/admin/account/reset-password/route";
 import * as machinesRoute from "@/app/api/v1/account/machines/route";
 import * as directoryRoute from "@/app/api/v1/account/directory/route";
 import * as machineHeartbeatRoute from "@/app/api/v1/account/machines/[installationId]/heartbeat/route";
@@ -23,7 +25,7 @@ let rig: ReturnType<typeof makeRig>;
 let ipCounter = 1;
 
 beforeEach(() => {
-  rig = makeRig({ accountSignupOpen: true });
+  rig = makeRig({ accountSignupOpen: true, adminToken: "test-admin-token" });
   ipCounter = 1;
 });
 
@@ -226,8 +228,9 @@ describe("device login (ADR-046)", () => {
   it("six sign-in attempts per installation per minute, then 429 — from any IP", async () => {
     await createAccount("alice@example.com");
     const device = await introduceDevice();
+    // A different email each time, so only the installation's bucket fills.
     for (let attempt = 0; attempt < 6; attempt += 1) {
-      expect((await signIn(device, "alice@example.com", "wrong")).status).toBe(401);
+      expect((await signIn(device, `nobody${attempt}@example.com`, "wrong")).status).toBe(401);
     }
     const seventh = await signIn(device, "alice@example.com", PASSWORD);
     expect(seventh.status).toBe(429);
@@ -236,6 +239,87 @@ describe("device login (ADR-046)", () => {
     // The window rolls over with the clock: the right password then works.
     rig.advance(60_000);
     expect((await signIn(device, "alice@example.com")).status).toBe(200);
+  });
+
+  it("five failed sign-ins per EMAIL per minute, whoever asks — a fresh key and a fresh IP change nothing", async () => {
+    await createAccount("alice@example.com");
+    // Three devices, each with its own installation bucket, all naming the same account.
+    const devices = [await introduceDevice(), await introduceDevice(), await introduceDevice()];
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect((await signIn(devices[attempt % 2]!, "alice@example.com", "wrong")).status).toBe(401);
+    }
+    const sixth = await signIn(devices[2]!, "alice@example.com", PASSWORD);
+    expect(sixth.status).toBe(429);
+    expect(((await sixth.json()) as { error: { code: string } }).error.code).toBe("rate_limited");
+
+    // Another account is not affected, and the window rolls over with the clock.
+    await createAccount("bob@example.com");
+    expect((await signIn(devices[2]!, "bob@example.com")).status).toBe(200);
+    rig.advance(60_000);
+    // devices[2] is bob's now; a device that only failed signs in as alice.
+    expect((await signIn(devices[0]!, "alice@example.com")).status).toBe(200);
+  });
+
+  it("the website's login counts the same failures per email", async () => {
+    await createAccount("alice@example.com");
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      expect(
+        (
+          await websiteLoginRoute.POST(
+            jsonPost("/api/v1/account/login", { email: "alice@example.com", password: "wrong" }, { "x-forwarded-for": nextIp() }),
+          )
+        ).status,
+      ).toBe(401);
+    }
+    const sixth = await websiteLoginRoute.POST(
+      jsonPost("/api/v1/account/login", { email: "alice@example.com", password: PASSWORD }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(sixth.status).toBe(429);
+  });
+
+  it("the sign-in answer may not be cached", async () => {
+    await createAccount("alice@example.com");
+    const device = await introduceDevice();
+    const res = await signIn(device, "alice@example.com");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("a revoked machine that signs in again keeps the label its owner gave it", async () => {
+    const acct = await createAccount("alice@example.com");
+    const device = await introduceDevice();
+    await signInOk(device, "alice@example.com");
+    await rig.store.setAccountMachineLabel(acct.userId, device.installationId, "Office");
+    await rig.store.revokeAccountMachine(acct.userId, device.installationId);
+    rig.advance(60_000);
+
+    expect((await signIn(device, "alice@example.com")).status).toBe(200);
+    const again = await machinesOf(acct.cookie);
+    expect(again).toHaveLength(1);
+    expect(again[0]).toMatchObject({ status: "active", label: "Office" });
+  });
+
+  it("a password reset ends every machine of the account: bindings revoked, sessions dead", async () => {
+    await createAccount("alice@example.com");
+    const m = await signInOk(await introduceDevice(), "alice@example.com");
+    expect((await directory(m)).status).toBe(200);
+
+    const res = await resetPasswordRoute.POST(
+      jsonPost("/api/v1/admin/account/reset-password", { email: "alice@example.com", newPassword: "a-new-password-123" }, { "x-msp-admin": "test-admin-token", "x-forwarded-for": nextIp() }),
+    );
+    expect(res.status).toBe(200);
+    expect(((await res.json()) as { devicesEnded: number }).devicesEnded).toBe(1);
+    // The device session is aged out: the directory answers 401, and so would the heartbeat.
+    expect((await directory(m)).status).toBe(401);
+    // The reset also signed the website out (its sessions are gone): sign in
+    // with the new password to see that the binding is revoked.
+    const relogin = await websiteLoginRoute.POST(
+      jsonPost("/api/v1/account/login", { email: "alice@example.com", password: "a-new-password-123" }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(relogin.status).toBe(200);
+    const token = /msw_session=([0-9a-f]+)/.exec(relogin.headers.get("set-cookie") ?? "")?.[1];
+    expect(token, "the new password signs in").toBeTruthy();
+    expect((await machinesOf(`msw_session=${token}`))[0]?.status).toBe("revoked");
   });
 
   it("logout: the binding is revoked and the session dies — the directory answers 401, the heartbeat too, and the row shows revoked", async () => {

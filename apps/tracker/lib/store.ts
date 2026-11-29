@@ -527,6 +527,12 @@ export interface TrackerStore {
     label: string | null;
     now: number;
   }): Promise<"created" | "already_bound">;
+  /** ADR-046 (security review, S1): end EVERY active binding of the user —
+   *  the recovery step after a password reset, because a stolen password
+   *  lets a machine join the account by itself — and age out those
+   *  installations' live device sessions. Returns the installations that
+   *  were bound. */
+  endAccountDevices(userId: string, now: number): Promise<string[]>;
   /** Revoke one of the user's machines (frees the installation for another
    *  account to bind). Re-binding ALWAYS goes through
    *  bindMachineToAccount's exclusivity check — there is deliberately no
@@ -1492,6 +1498,20 @@ export class MemoryStore implements TrackerStore {
     if (!rec) return false;
     rec.status = "revoked";
     return true;
+  }
+
+  async endAccountDevices(userId: string, now: number): Promise<string[]> {
+    const ended: string[] = [];
+    for (const m of this.accountMachines.values()) {
+      if (m.userId === userId && m.status === "active") {
+        m.status = "revoked";
+        ended.push(m.installationId);
+      }
+    }
+    for (const s of this.sessions.values()) {
+      if (s.expiresAt > now && ended.includes(s.installationId)) s.expiresAt = now;
+    }
+    return ended;
   }
 
   async setAccountMachineLabel(userId: string, installationId: string, label: string): Promise<boolean> {
@@ -2911,6 +2931,24 @@ export class PgStore implements TrackerStore {
       [userId, installationId],
     );
     return rows.length > 0;
+  }
+
+  async endAccountDevices(userId: string, now: number): Promise<string[]> {
+    const rows = await this.query(
+      `UPDATE account_machines SET status = 'revoked'
+        WHERE user_id = $1 AND status = 'active'
+        RETURNING installation_id`,
+      [userId],
+    );
+    const ended = rows.map((row) => (row as { installation_id: string }).installation_id);
+    if (ended.length > 0) {
+      await this.query(
+        `UPDATE sessions SET expires_at = $1::timestamptz
+         WHERE installation_id = ANY($2::varchar[]) AND expires_at > $1::timestamptz`,
+        [PgStore.iso(now), ended],
+      );
+    }
+    return ended;
   }
 
   async setAccountMachineLabel(userId: string, installationId: string, label: string): Promise<boolean> {

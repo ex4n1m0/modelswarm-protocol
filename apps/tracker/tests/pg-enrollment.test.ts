@@ -219,4 +219,34 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
     expect((await store.getSession(login.token))!.expiresAt).toBe(nowMs);
     expect(await store.extendSession(login.token, nowMs, nowMs + 1000)).toBe(false);
   });
+
+  it("ADR-046 endAccountDevices on Postgres: the account's bindings are revoked and their sessions aged out", async () => {
+    const email = `pg-reset-${randomBytes(8).toString("hex")}@example.com`;
+    const password = "correct-horse-battery";
+    const userId = randomBytes(16).toString("hex");
+    await store.createAccountUser({ userId, email, passwordHash: await hashPassword(password), displayName: "Pg Reset", createdAt: nowMs });
+
+    const keys = makeKeypair();
+    const ids = keyPairIds(keys);
+    const ip = "198.51.100.45";
+    const startRes = await deviceStart.POST(
+      new Request("http://tracker.local/api/v1/auth/device/start", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": ip },
+        body: JSON.stringify({ installationId: ids.installationId, pubKey: ids.pubKeyB58 }),
+      }),
+    );
+    expect(startRes.status).toBe(200);
+    const loginRes = await deviceLogin.POST(
+      signedRequest(keys, ids.installationId, "", "/api/v1/auth/device/login", JSON.stringify({ email, password }), () => nowMs, { ip }),
+    );
+    expect(loginRes.status).toBe(200);
+    const login = (await loginRes.json()) as { token: string };
+    nowMs += 60_000;
+
+    expect(await store.endAccountDevices(userId, nowMs)).toEqual([ids.installationId]);
+    expect(await store.endAccountDevices(userId, nowMs)).toEqual([]);
+    expect((await store.listAccountMachines(userId))[0]?.status).toBe("revoked");
+    expect((await store.getSession(login.token))!.expiresAt).toBe(nowMs);
+  });
 });

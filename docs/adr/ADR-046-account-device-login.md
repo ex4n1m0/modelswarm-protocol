@@ -4,7 +4,7 @@ Status: **Accepted in principle by the product decision it serves** (the
 owner's ADR-019 in the Remote/DeepMulti repo, 2026-11-29: one login in the
 client, the machine joins the account with no dashboard approval, machines
 of one account trust each other). This record covers the tracker's side.
-Security review: recorded below once run.
+Security review: run 2026-11-29; what it changed is recorded below.
 
 ## Context
 
@@ -97,3 +97,27 @@ account → the machine is in the account. Nothing on the website.
   this rides on (0008–0011) are additive too. The production tracker was
   last deployed 2026-10-21, before any of the account routes — deploying
   this deploys those as well, and runs those migrations.
+
+## Security review (independent, 2026-11-29) — what it changed here
+
+- **A password reset ends every machine of the account** (finding S1). A
+  stolen password lets a machine join by itself, so a reset that left those
+  bindings alive would have recovered nothing. The admin reset now revokes
+  them all and ages out their device sessions; each machine shows its
+  sign-in card again. "Sign out everywhere" stays what it says — website
+  sessions.
+- **Failed sign-ins are bounded per email** (S6): five a minute on the
+  website login and the device login alike, in one shared bucket. The
+  per-IP and per-installation buckets key on things a guesser chooses
+  freely.
+- The device login's answer carries `Cache-Control: no-store`; a move logs
+  the previous owner (masked).
+- A machine that signs in again after a revoke keeps the label its owner
+  gave it.
+- Not changed, and open: a dashboard revoke leaves the device session row
+  valid. Nothing on the account routes accepts it once the binding is gone
+  (the directory and the heartbeat answer 404), and the honest client ends
+  the session itself on that answer.
+- The review's blocker was on the client side (pairings made silently by
+  account trust outliving the membership) and is recorded with the client:
+  ADR-019 in the DeepMulti repo.

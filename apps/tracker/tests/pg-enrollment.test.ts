@@ -3,11 +3,17 @@
 // v0.2.4 shipped an ON CONFLICT that only fails against real Postgres — the
 // MemoryStore suite cannot catch SQL-level breakage.
 import { execSync } from "node:child_process";
+import { randomBytes } from "node:crypto";
 import { beforeAll, describe, expect, it } from "vitest";
 import * as deviceStart from "@/app/api/v1/auth/device/start/route";
 import * as deviceComplete from "@/app/api/v1/auth/device/complete/route";
+import * as deviceLogin from "@/app/api/v1/auth/device/login/route";
+import * as deviceLogout from "@/app/api/v1/auth/device/logout/route";
+import * as machineHeartbeatRoute from "@/app/api/v1/account/machines/[installationId]/heartbeat/route";
 import * as registerRoute from "@/app/api/v1/peers/register/route";
+import { ACCOUNT_SESSION_TTL_MS } from "@/lib/constants";
 import { initTrackerContext } from "@/lib/context";
+import { hashPassword } from "@/lib/passwords";
 import { PgStore } from "@/lib/store";
 import { keyPairIds, makeKeypair, seedActiveProfile, signedRequest, testManifest } from "./helpers";
 
@@ -138,5 +144,79 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
     expect(completeRes.status).toBe(200);
     const session = (await completeRes.json()) as { token: string };
     expect(session.token.length).toBeGreaterThanOrEqual(32);
+  });
+
+  it("ADR-046 device login, a repeated sign-in, the sliding heartbeat and logout, all on Postgres", async () => {
+    const email = `pg-login-${randomBytes(8).toString("hex")}@example.com`;
+    const password = "correct-horse-battery";
+    const userId = randomBytes(16).toString("hex");
+    await store.createAccountUser({ userId, email, passwordHash: await hashPassword(password), displayName: "Pg Login", createdAt: nowMs });
+
+    const keys = makeKeypair();
+    const ids = keyPairIds(keys);
+    const ip = "198.51.100.44";
+    const startRes = await deviceStart.POST(
+      new Request("http://tracker.local/api/v1/auth/device/start", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": ip },
+        body: JSON.stringify({ installationId: ids.installationId, pubKey: ids.pubKeyB58 }),
+      }),
+    );
+    expect(startRes.status).toBe(200);
+
+    const signIn = () =>
+      deviceLogin.POST(
+        signedRequest(
+          keys,
+          ids.installationId,
+          "",
+          "/api/v1/auth/device/login",
+          JSON.stringify({ email, password }),
+          () => nowMs,
+          { ip },
+        ),
+      );
+    const loginRes = await signIn();
+    expect(loginRes.status).toBe(200);
+    const login = (await loginRes.json()) as { token: string; expiresAt: string; account: { userId: string } };
+    expect(login.account.userId).toBe(userId);
+    expect(Date.parse(login.expiresAt) - nowMs).toBe(ACCOUNT_SESSION_TTL_MS);
+
+    // A repeated sign-in under the same account: the upsert leaves one active
+    // row and an owner-set label alone.
+    await store.setAccountMachineLabel(userId, ids.installationId, "Pg Box");
+    nowMs += 60_000; // a fresh per-installation rate window
+    expect((await signIn()).status).toBe(200);
+    expect(await store.listAccountMachines(userId)).toEqual([
+      expect.objectContaining({ installationId: ids.installationId, status: "active", label: "Pg Box" }),
+    ]);
+
+    // Sliding: a heartbeat twenty days later moves the expiry thirty days
+    // ahead of THAT moment (the column keeps millisecond precision).
+    nowMs += 20 * 24 * 60 * 60 * 1000;
+    const beatRes = await machineHeartbeatRoute.POST(
+      signedRequest(
+        keys,
+        ids.installationId,
+        login.token,
+        `/api/v1/account/machines/${ids.installationId}/heartbeat`,
+        "{}",
+        () => nowMs,
+        { ip },
+      ),
+      { params: Promise.resolve({ installationId: ids.installationId }) },
+    );
+    expect(beatRes.status).toBe(200);
+    expect((await store.getSession(login.token))!.expiresAt).toBe(nowMs + ACCOUNT_SESSION_TTL_MS);
+
+    // Logout: the binding is revoked, the session is aged out and stays as a
+    // row (the census tombstone), and an ended session is never revived.
+    const logoutRes = await deviceLogout.POST(
+      signedRequest(keys, ids.installationId, login.token, "/api/v1/auth/device/logout", "{}", () => nowMs, { ip }),
+    );
+    expect(logoutRes.status).toBe(200);
+    expect((await store.listAccountMachines(userId))[0]?.status).toBe("revoked");
+    expect((await store.getSession(login.token))!.expiresAt).toBe(nowMs);
+    expect(await store.extendSession(login.token, nowMs, nowMs + 1000)).toBe(false);
   });
 });

@@ -334,6 +334,23 @@ export const AccountLoginSchema = z
   })
   .strict();
 
+/** POST /auth/device/login (ADR-046) — the DeepMulti client's sign-in. The
+ *  DEVICE signs the envelope (so the binding lands on the key that asked);
+ *  the body carries the ACCOUNT's credentials, bounded like AccountLoginSchema
+ *  (any candidate password reaches verification — one 401 for both sides). */
+export const DeviceLoginSchema = z
+  .object({
+    email: AccountEmail,
+    password: z.string().min(1).max(128),
+    // The client's CONFIRMED answer to a 409 already_bound: move a machine
+    // that is active under another account into this one. Absent = refuse.
+    move: z.boolean().optional(),
+  })
+  .strict();
+
+/** POST /auth/device/logout (ADR-046) — an empty body. */
+export const DeviceLogoutSchema = z.object({}).strict();
+
 /** POST /account/devices/approve — same pairing-code alphabet as the admin
  *  DeviceApproveSchema above, plus an optional machine label. */
 export const AccountDeviceApproveSchema = z

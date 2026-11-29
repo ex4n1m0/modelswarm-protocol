@@ -25,6 +25,15 @@ export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
  *  (was 30); rows minted before the change keep their stored expiry. */
 export const USER_SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
+/** A device session minted or refreshed for an ACCOUNT-bound machine
+ *  (ADR-046 — the DeepMulti client's sign-in): 30 days, and every accepted
+ *  account heartbeat moves the expiry this far ahead again. A machine that is
+ *  online at least once in that span stays signed in; one that is off longer
+ *  signs in again. Revocation never waits for it: the dashboard's revoke, or
+ *  the machine's own logout, drops the binding, and the directory and the
+ *  heartbeat answer 404 from then on. */
+export const ACCOUNT_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
 /** Device enrollment code lifetime. */
 export const DEVICE_CODE_TTL_MS = 15 * 60 * 1000;
 

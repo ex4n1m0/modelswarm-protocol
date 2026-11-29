@@ -1,0 +1,294 @@
+// Device sign-in (ADR-046): POST /api/v1/auth/device/login and /logout — the
+// DeepMulti client proves the account (email + password) and itself (the
+// signed envelope) in one request, and the machine joins the account with no
+// dashboard approval. Same rig as tests/account.test.ts: real route handlers
+// with Request objects against MemoryStore via makeRig.
+
+import { beforeEach, describe, expect, it } from "vitest";
+import * as signupRoute from "@/app/api/v1/account/signup/route";
+import * as machinesRoute from "@/app/api/v1/account/machines/route";
+import * as directoryRoute from "@/app/api/v1/account/directory/route";
+import * as machineHeartbeatRoute from "@/app/api/v1/account/machines/[installationId]/heartbeat/route";
+import * as deviceStart from "@/app/api/v1/auth/device/start/route";
+import * as loginRoute from "@/app/api/v1/auth/device/login/route";
+import * as logoutRoute from "@/app/api/v1/auth/device/logout/route";
+import { ACCOUNT_SESSION_TTL_MS } from "@/lib/constants";
+import type { KeyPair } from "@/lib/crypto";
+import { keyPairIds, makeKeypair, makeRig, signedRequest } from "./helpers";
+
+const PASSWORD = "correct-horse-battery";
+const DAY = 24 * 60 * 60 * 1000;
+
+let rig: ReturnType<typeof makeRig>;
+let ipCounter = 1;
+
+beforeEach(() => {
+  rig = makeRig({ accountSignupOpen: true });
+  ipCounter = 1;
+});
+
+const nextIp = () => `198.51.100.${(ipCounter++ % 250) + 1}`;
+
+function jsonPost(path: string, body: unknown, headers: Record<string, string> = {}): Request {
+  return new Request(`http://tracker.local${path}`, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...headers },
+    body: JSON.stringify(body),
+  });
+}
+
+async function createAccount(email: string, displayName = "Test User"): Promise<{ userId: string; cookie: string }> {
+  const res = await signupRoute.POST(
+    jsonPost("/api/v1/account/signup", { email, password: PASSWORD, displayName }, { "x-forwarded-for": nextIp() }),
+  );
+  if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${await res.text()}`);
+  const body = (await res.json()) as { userId: string };
+  const setCookie = res.headers.get("set-cookie") ?? "";
+  const token = /msw_session=([0-9a-f]+)/.exec(setCookie)?.[1];
+  if (!token) throw new Error(`signup set no session cookie: ${setCookie}`);
+  return { userId: body.userId, cookie: `msw_session=${token}` };
+}
+
+/** Introduce a device: /auth/device/start registers its public key, which
+ *  the sign-in envelope is verified against. */
+async function introduceDevice(): Promise<{ keys: KeyPair; installationId: string }> {
+  const keys = makeKeypair();
+  const { installationId, pubKeyB58 } = keyPairIds(keys);
+  const res = await deviceStart.POST(
+    jsonPost("/api/v1/auth/device/start", { installationId, pubKey: pubKeyB58 }, { "x-forwarded-for": nextIp() }),
+  );
+  if (res.status !== 200) throw new Error(`device/start failed: ${res.status} ${await res.text()}`);
+  return { keys, installationId };
+}
+
+interface Device {
+  keys: KeyPair;
+  installationId: string;
+}
+
+interface SignedIn extends Device {
+  session: string;
+}
+
+async function signIn(
+  device: Device,
+  email: string,
+  password: unknown = PASSWORD,
+  move = false,
+): Promise<Response> {
+  const body: Record<string, unknown> = { email, password };
+  if (move) body.move = true;
+  return loginRoute.POST(
+    signedRequest(
+      device.keys,
+      device.installationId,
+      "",
+      "/api/v1/auth/device/login",
+      JSON.stringify(body),
+      rig.ctx.now,
+      { ip: nextIp() },
+    ),
+  );
+}
+
+async function signInOk(device: Device, email: string): Promise<SignedIn> {
+  const res = await signIn(device, email);
+  if (res.status !== 200) throw new Error(`login failed: ${res.status} ${await res.text()}`);
+  const body = (await res.json()) as { token: string };
+  return { ...device, session: body.token };
+}
+
+function directory(m: SignedIn): Promise<Response> {
+  return directoryRoute.GET(
+    signedRequest(m.keys, m.installationId, m.session, "/api/v1/account/directory", undefined, rig.ctx.now, { ip: nextIp() }),
+  );
+}
+
+function beat(m: SignedIn, body = "{}"): Promise<Response> {
+  return machineHeartbeatRoute.POST(
+    signedRequest(
+      m.keys,
+      m.installationId,
+      m.session,
+      `/api/v1/account/machines/${m.installationId}/heartbeat`,
+      body,
+      rig.ctx.now,
+      { ip: nextIp() },
+    ),
+    { params: Promise.resolve({ installationId: m.installationId }) },
+  );
+}
+
+async function machinesOf(cookie: string): Promise<Array<{ installationId: string; status: string; label: string | null }>> {
+  const res = await machinesRoute.GET(
+    new Request("http://tracker.local/api/v1/account/machines", { headers: { cookie, "x-forwarded-for": nextIp() } }),
+  );
+  if (res.status !== 200) throw new Error(`machines failed: ${res.status} ${await res.text()}`);
+  return ((await res.json()) as { machines: Array<{ installationId: string; status: string; label: string | null }> }).machines;
+}
+
+describe("device login (ADR-046)", () => {
+  it("signs a machine into an account by itself: the binding, an account session, and a directory row — no dashboard approval", async () => {
+    const acct = await createAccount("alice@example.com");
+    const device = await introduceDevice();
+
+    const res = await signIn(device, "Alice@Example.com"); // the schema lower-cases the email
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { token: string; expiresAt: string; account: { userId: string; email: string; displayName: string } };
+    expect(body.token).toMatch(/^[0-9a-f]{64}$/);
+    expect(Date.parse(body.expiresAt) - rig.nowMs).toBe(ACCOUNT_SESSION_TTL_MS);
+    expect(body.account).toEqual({ userId: acct.userId, email: "alice@example.com", displayName: "Test User" });
+
+    // The website's machine list shows it active, with no owner-set label.
+    const rows = await machinesOf(acct.cookie);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ installationId: device.installationId, status: "active", label: null });
+
+    // And the machine's own directory (signed + its new session) lists it.
+    const dir = await directory({ ...device, session: body.token });
+    expect(dir.status).toBe(200);
+    const dirBody = (await dir.json()) as { machines: Array<{ installationId: string }> };
+    expect(dirBody.machines.map((m) => m.installationId)).toEqual([device.installationId]);
+  });
+
+  it("a wrong password and an unknown email answer the byte-identical 401, and nothing is bound", async () => {
+    const acct = await createAccount("alice@example.com");
+    const device = await introduceDevice();
+
+    const wrong = await signIn(device, "alice@example.com", "not-the-password");
+    const unknown = await signIn(device, "nobody@example.com", PASSWORD);
+    const wrongText = await wrong.text();
+    expect(wrong.status).toBe(401);
+    expect(unknown.status).toBe(401);
+    expect(await unknown.text()).toBe(wrongText);
+    expect((JSON.parse(wrongText) as { error: { code: string } }).error.code).toBe("invalid_credentials");
+    expect(await machinesOf(acct.cookie)).toEqual([]);
+  });
+
+  it("only an introduced key may sign in: an unknown installation and a tampered body are refused, and no password check runs for them", async () => {
+    await createAccount("alice@example.com");
+    const keys = makeKeypair();
+    const { installationId } = keyPairIds(keys);
+    const stranger = { keys, installationId };
+
+    const unknown = await signIn(stranger, "alice@example.com");
+    expect(unknown.status).toBe(401);
+    expect(((await unknown.json()) as { error: { code: string } }).error.code).toBe("unknown_installation");
+
+    const device = await introduceDevice();
+    const tampered = await loginRoute.POST(
+      signedRequest(device.keys, device.installationId, "", "/api/v1/auth/device/login", JSON.stringify({ email: "alice@example.com", password: PASSWORD }), rig.ctx.now, {
+        ip: nextIp(),
+        tamperBodyDigest: true,
+      }),
+    );
+    expect(tampered.status).toBe(401);
+    expect(((await tampered.json()) as { error: { code: string } }).error.code).toBe("unauthorized");
+  });
+
+  it("a machine active under another account is refused with the owner's masked email; move:true moves it", async () => {
+    const alice = await createAccount("alice@example.com");
+    const bob = await createAccount("bob@example.com");
+    const device = await introduceDevice();
+    await signInOk(device, "alice@example.com");
+
+    const refused = await signIn(device, "bob@example.com");
+    expect(refused.status).toBe(409);
+    const refusedBody = (await refused.json()) as { error: { code: string; message: string } };
+    expect(refusedBody.error.code).toBe("already_bound");
+    expect(refusedBody.error.message).toBe("device is already bound to another account (a***@example.com)");
+    expect((await machinesOf(alice.cookie))[0]?.status).toBe("active");
+
+    const moved = await signIn(device, "bob@example.com", PASSWORD, true);
+    expect(moved.status).toBe(200);
+    expect((await machinesOf(alice.cookie))[0]?.status).toBe("revoked");
+    const bobs = await machinesOf(bob.cookie);
+    expect(bobs.map((m) => [m.installationId, m.status])).toEqual([[device.installationId, "active"]]);
+  });
+
+  it("signing in again under the same account keeps the binding and an owner-set label, with a fresh token each time", async () => {
+    const acct = await createAccount("alice@example.com");
+    const device = await introduceDevice();
+    const first = await signInOk(device, "alice@example.com");
+    await rig.store.setAccountMachineLabel(acct.userId, device.installationId, "Office");
+    rig.advance(60_000); // a fresh per-installation rate window
+
+    const second = await signInOk(device, "alice@example.com");
+    expect(second.session).not.toBe(first.session);
+    const rows = await machinesOf(acct.cookie);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "active", label: "Office" });
+    // Both sessions work: an installation may hold more than one.
+    expect((await directory(first)).status).toBe(200);
+    expect((await directory(second)).status).toBe(200);
+  });
+
+  it("six sign-in attempts per installation per minute, then 429 — from any IP", async () => {
+    await createAccount("alice@example.com");
+    const device = await introduceDevice();
+    for (let attempt = 0; attempt < 6; attempt += 1) {
+      expect((await signIn(device, "alice@example.com", "wrong")).status).toBe(401);
+    }
+    const seventh = await signIn(device, "alice@example.com", PASSWORD);
+    expect(seventh.status).toBe(429);
+    expect(((await seventh.json()) as { error: { code: string } }).error.code).toBe("rate_limited");
+
+    // The window rolls over with the clock: the right password then works.
+    rig.advance(60_000);
+    expect((await signIn(device, "alice@example.com")).status).toBe(200);
+  });
+
+  it("logout: the binding is revoked and the session dies — the directory answers 401, the heartbeat too, and the row shows revoked", async () => {
+    const acct = await createAccount("alice@example.com");
+    const device = await introduceDevice();
+    const m = await signInOk(device, "alice@example.com");
+    expect((await directory(m)).status).toBe(200);
+
+    const res = await logoutRoute.POST(
+      signedRequest(m.keys, m.installationId, m.session, "/api/v1/auth/device/logout", "{}", rig.ctx.now, { ip: nextIp() }),
+    );
+    expect(res.status).toBe(200);
+    expect((await machinesOf(acct.cookie))[0]?.status).toBe("revoked");
+    expect((await directory(m)).status).toBe(401);
+    expect((await beat(m)).status).toBe(401);
+    // The session row stays as the census tombstone.
+    expect(await rig.store.countEnrolledInstallations()).toBe(1);
+  });
+
+  it("the heartbeat keeps an account machine signed in: thirty days ahead each time, past the first expiry, until a month without a heartbeat", async () => {
+    await createAccount("alice@example.com");
+    const device = await introduceDevice();
+    const m = await signInOk(device, "alice@example.com");
+    const firstExpiry = rig.nowMs + ACCOUNT_SESSION_TTL_MS;
+
+    rig.advance(20 * DAY);
+    const beat1 = await beat(m, JSON.stringify({ signalingDeviceId: "0123456789abcdef", displayName: "OFFICE-PC" }));
+    expect(beat1.status).toBe(200);
+    expect(((await beat1.json()) as { sessionExpiresAt: string }).sessionExpiresAt).toBe(new Date(rig.nowMs + ACCOUNT_SESSION_TTL_MS).toISOString());
+
+    rig.advance(20 * DAY); // past the FIRST expiry: only the extension keeps the token alive
+    expect(rig.nowMs).toBeGreaterThan(firstExpiry);
+    expect((await directory(m)).status).toBe(200);
+    expect((await beat(m)).status).toBe(200);
+    const dir = await directory(m);
+    expect(((await dir.json()) as { machines: Array<{ label: string | null; signalingDeviceId: string | null }> }).machines[0]).toEqual({
+      installationId: device.installationId,
+      label: "OFFICE-PC",
+      lastSeenAt: expect.any(String),
+      signalingDeviceId: "0123456789abcdef",
+    });
+
+    rig.advance(31 * DAY); // no heartbeat for longer than the window
+    expect((await directory(m)).status).toBe(401);
+  });
+
+  it("a revoked machine's heartbeat is 404 and extends nothing", async () => {
+    const acct = await createAccount("alice@example.com");
+    const m = await signInOk(await introduceDevice(), "alice@example.com");
+    await rig.store.revokeAccountMachine(acct.userId, m.installationId);
+
+    const before = (await rig.store.getSession(m.session))!.expiresAt;
+    expect((await beat(m)).status).toBe(404);
+    expect((await rig.store.getSession(m.session))!.expiresAt).toBe(before);
+  });
+});

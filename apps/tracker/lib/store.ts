@@ -300,6 +300,15 @@ export interface TrackerStore {
 
   createSession(rec: SessionRecord): Promise<void>;
   getSession(token: string): Promise<SessionRecord | null>;
+  /** ADR-046: move a LIVE device session's expiry forward to `expiresAt`
+   *  (never back). The account heartbeat uses it to keep a signed-in machine
+   *  signed in. False when the row is unknown or already expired. */
+  extendSession(token: string, now: number, expiresAt: number): Promise<boolean>;
+  /** ADR-046: end a live device session by ageing it out (expires_at =
+   *  now). The row stays as the installation's census tombstone — createSession's
+   *  prune keeps the newest row per installation, so countEnrolledInstallations
+   *  does not move. False when unknown or already expired. */
+  expireSession(token: string, now: number): Promise<boolean>;
   /** Distinct installations holding an enrollment session ever — the
    *  auto-approval cap basis (bounded Sybil exposure). */
   countEnrolledInstallations(): Promise<number>;
@@ -723,6 +732,20 @@ export class MemoryStore implements TrackerStore {
 
   async getSession(token: string): Promise<SessionRecord | null> {
     return this.sessions.get(token) ?? null;
+  }
+
+  async extendSession(token: string, now: number, expiresAt: number): Promise<boolean> {
+    const rec = this.sessions.get(token);
+    if (!rec || rec.expiresAt <= now) return false;
+    if (expiresAt > rec.expiresAt) rec.expiresAt = expiresAt;
+    return true;
+  }
+
+  async expireSession(token: string, now: number): Promise<boolean> {
+    const rec = this.sessions.get(token);
+    if (!rec || rec.expiresAt <= now) return false;
+    rec.expiresAt = now;
+    return true;
   }
 
   async countEnrolledInstallations(): Promise<number> {
@@ -1726,6 +1749,26 @@ export class PgStore implements TrackerStore {
       createdAt: 0,
       expiresAt: row.expires_at.getTime(),
     };
+  }
+
+  async extendSession(token: string, now: number, expiresAt: number): Promise<boolean> {
+    const rows = await this.query(
+      `UPDATE sessions SET expires_at = GREATEST(expires_at, $2::timestamptz)
+       WHERE token = $1 AND expires_at > $3::timestamptz
+       RETURNING token`,
+      [token, PgStore.iso(expiresAt), PgStore.iso(now)],
+    );
+    return rows.length > 0;
+  }
+
+  async expireSession(token: string, now: number): Promise<boolean> {
+    const rows = await this.query(
+      `UPDATE sessions SET expires_at = $2::timestamptz
+       WHERE token = $1 AND expires_at > $2::timestamptz
+       RETURNING token`,
+      [token, PgStore.iso(now)],
+    );
+    return rows.length > 0;
   }
 
   async countEnrolledInstallations(): Promise<number> {

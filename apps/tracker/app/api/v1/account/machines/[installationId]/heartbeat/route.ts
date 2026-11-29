@@ -8,7 +8,12 @@
 // per-installation peer bucket — nothing new. The body is {} or the optional
 // contact fields. Mismatched path id, no active binding, and revoked
 // machines all answer the same 404 unknown_machine (no existence oracle).
+//
+// ADR-046: an accepted heartbeat also moves the caller's session expiry
+// ACCOUNT_SESSION_TTL_MS ahead (a signed-in account machine stays signed in)
+// and returns that expiry, so the client can refresh the copy it keeps.
 
+import { ACCOUNT_SESSION_TTL_MS } from "@/lib/constants";
 import { jsonErrorFor, jsonOk } from "@/lib/errors";
 import { guardPeerRequest } from "@/lib/guard";
 import { MachineHeartbeatSchema } from "@/lib/schemas";
@@ -35,5 +40,7 @@ export async function POST(
   if (!touched) {
     return jsonErrorFor("unknown_machine", "no active machine with that id");
   }
-  return jsonOk({ seenAt: new Date(now).toISOString() });
+  const sessionExpiresAt = now + ACCOUNT_SESSION_TTL_MS;
+  await guarded.ctx.store.extendSession(guarded.sessionToken, now, sessionExpiresAt);
+  return jsonOk({ seenAt: new Date(now).toISOString(), sessionExpiresAt: new Date(sessionExpiresAt).toISOString() });
 }

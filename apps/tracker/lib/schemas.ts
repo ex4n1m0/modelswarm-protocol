@@ -385,9 +385,12 @@ export const AccountMachineLabelSchema = z
  *  is the rd15 mailbox id (16 lowercase hex): PRESENT means set (null clears
  *  it — sharing off; the string maps the machine for in-app connect),
  *  ABSENT keeps the stored one (bare liveness payloads, old clients).
- *  displayName auto-fills the machine's label while unnamed. Named
- *  MachineHeartbeatSchema because HeartbeatSchema above is the frozen peer
- *  lease heartbeat (/peers/heartbeat). */
+ *  displayName auto-fills the machine's label while unnamed. roomId
+ *  (migration 0013) is the machine's room as an id the app derives OFF-LINE
+ *  from the room word — the word itself never reaches the tracker — under
+ *  the same PRESENT-means-set rule: a present null means the machine left
+ *  its room. Named MachineHeartbeatSchema because HeartbeatSchema above is
+ *  the frozen peer lease heartbeat (/peers/heartbeat). */
 export const MachineHeartbeatSchema = z
   .object({
     signalingDeviceId: z
@@ -395,6 +398,7 @@ export const MachineHeartbeatSchema = z
       .regex(/^[0-9a-f]{16}$/, "16 lowercase hex signaling device id")
       .nullable()
       .optional(),
+    roomId: z.string().regex(/^[0-9a-f]{32}$/, "32 lowercase hex room id").nullable().optional(),
     displayName: z.string().trim().min(1).max(64).optional(),
   })
   .strict();

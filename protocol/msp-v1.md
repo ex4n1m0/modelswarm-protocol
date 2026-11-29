@@ -108,6 +108,18 @@ and `displayName` (fills an unnamed machine's label once) — and
 `GET /account/directory` (machine-signed) returns the signing installation's
 account's ACTIVE machines with their signaling ids for in-app connect.
 
+**Rooms (2026-11-29, migration 0013).** The heartbeat takes one more optional
+contact field, `roomId` (32 lowercase hex): the id the app derives off-line
+from the machine's room word — the word itself is never sent. Present means
+set, `null` clears (the machine left its room), absent keeps. With it,
+`GET /account/directory` is scoped to the caller's room: it returns the
+account's ACTIVE machines whose `roomId` equals the caller's own, the caller
+itself included, each row carrying `roomId`. A caller in no room gets
+`{"machines": []}`, never the whole account. The schema is strict, so a
+client that sends `roomId` to a tracker without rooms gets 400
+(`invalid_body`) and leaves the key out. The cookie-authed
+`GET /account/machines` stays account-wide and shows each machine's room.
+
 **Automatic approval (deployment option, 2026-10-06).** A tracker MAY
 auto-approve device codes at `/auth/device/start` (`DEVICE_AUTO_APPROVE=1`):
 the code is created already approved, so enrollment completes on the

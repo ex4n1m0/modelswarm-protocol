@@ -151,3 +151,40 @@ character only, where an email also showed its domain — so the claim
 prompt and the `already_bound` message reveal less. Unchanged: password
 rules, scrypt, sessions, the display name (the person's own name, still
 `displayName`) and the device sign-in flow itself.
+
+## 2026-11-29 — machines are grouped by room (ADR-019 step 2)
+
+Step 2 of ADR-019 in the app repo. The trust named at the top of this
+record — machines of one account trust each other — is narrower from here:
+after signing in, each machine joins a **room** by a *room word*, and the
+machines that share the word see and trust each other. Machines of the same
+account in different rooms do not.
+
+**The word never reaches the tracker.** The app derives a room id from the
+word off-line (Argon2id + hash; 32 lowercase hex characters) and reports
+only that id. The tracker receives and stores the id, never the word.
+
+**The heartbeat carries it as `roomId`**, under the rule `signalingDeviceId`
+already has: present with an id — set; present `null` — the machine left
+its room; absent — the stored one stays (a bare liveness payload). Anything
+but 32 lowercase hex characters is `400 invalid_body`, like every other
+malformed field. The schema stays strict, so a client that sends `roomId`
+needs a tracker that runs this change: deploy the tracker first.
+
+**The directory is scoped to the caller's room.** `GET /account/directory`
+looks up the caller's own active row and answers with the account's ACTIVE
+machines that are in the caller's room, the caller itself included; each row
+carries `roomId`. A caller in no room gets `{"machines": []}`, and a machine
+in no room is in nobody's list. The account is still the outer boundary —
+the same room id under another account is not listed — and an unbound or
+revoked caller gets the same `404 unknown_machine` as before.
+
+**The website is not room-scoped.** The dashboard's machine list still shows
+every machine of the account, each with its room: the last eight characters
+of the id, or "no room".
+
+**Migration 0013** adds the nullable column `account_machines.room_id` and a
+partial index on it; NULL is a machine in no room. The heartbeat is the only
+writer. Not changed, and open: a re-bind — a machine that signs in again
+after a revoke — resets liveness and the signaling mapping but leaves the
+stored room as it is, until the machine's next heartbeat says otherwise.

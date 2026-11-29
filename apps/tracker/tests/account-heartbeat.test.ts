@@ -18,6 +18,10 @@ import { SESSION_TTL_MS } from "@/lib/constants";
 import type { KeyPair } from "@/lib/crypto";
 import { keyPairIds, makeKeypair, makeRig, signedRequest } from "./helpers";
 
+/** A room id: what the app derives from the room word (32 lowercase hex).
+ *  The tracker stores it as given and never sees the word. */
+const ROOM = "0123456789abcdef0123456789abcdef";
+
 let rig: ReturnType<typeof makeRig>;
 let ipCounter = 1;
 
@@ -112,6 +116,7 @@ interface ListedMachine {
   installationId: string;
   status: string;
   lastSeenAt: string | null;
+  roomId: string | null;
 }
 
 async function listedMachines(token: string): Promise<ListedMachine[]> {
@@ -130,9 +135,12 @@ describe("machine heartbeat", () => {
     const machine = await enrollMachine();
     await bind(acct.token, machine);
 
-    // Bound but never seen: null in both views (0009's nullable column).
+    // Bound but never seen: null in both views (0009's nullable column). The
+    // same goes for the room (0013): null until a heartbeat reports one.
     expect((await rig.store.listAccountMachines(acct.userId))[0]!.lastSeenAt).toBeNull();
     expect((await listedMachines(acct.token))[0]!.lastSeenAt).toBeNull();
+    expect((await rig.store.listAccountMachines(acct.userId))[0]!.roomId).toBeNull();
+    expect((await listedMachines(acct.token))[0]!.roomId).toBeNull();
 
     const res = await beat(machine);
     expect(res.status).toBe(200);
@@ -239,5 +247,44 @@ describe("machine heartbeat", () => {
     const bad = await beat(machine, machine.installationId, JSON.stringify({ signalingDeviceId: "not-hex!" }));
     expect(bad.status).toBe(400);
     expect((await row()).lastSeenAt).toBe(rig.nowMs); // untouched by the 400
+  });
+
+  it("room field (0013): a present roomId stores it, null clears it, absent keeps it; malformed ids are 400 invalid_body", async () => {
+    const acct = await createAccount("hb-room");
+    const machine = await enrollMachine();
+    await bind(acct.token, machine);
+    const row = () => (async () => (await rig.store.listAccountMachines(acct.userId))[0])();
+
+    const join = await beat(machine, machine.installationId, JSON.stringify({ roomId: ROOM }));
+    expect(join.status).toBe(200);
+    expect((await row()).roomId).toBe(ROOM);
+    // The website's machine list carries the room too.
+    expect((await listedMachines(acct.token))[0]!.roomId).toBe(ROOM);
+
+    // Absent keeps the stored one — a bare liveness payload, or one that
+    // names only other contact fields.
+    expect((await beat(machine)).status).toBe(200);
+    expect((await beat(machine, machine.installationId, JSON.stringify({ displayName: "Den PC" }))).status).toBe(200);
+    expect((await row()).roomId).toBe(ROOM);
+
+    // Present null: the machine left its room.
+    const leave = await beat(machine, machine.installationId, JSON.stringify({ roomId: null }));
+    expect(leave.status).toBe(200);
+    expect((await row()).roomId).toBeNull();
+    expect((await listedMachines(acct.token))[0]!.roomId).toBeNull();
+
+    // A malformed id refuses the WHOLE payload (strict schema, before any
+    // store call): the contact fields riding along with it never land.
+    expect((await beat(machine, machine.installationId, JSON.stringify({ roomId: ROOM }))).status).toBe(200);
+    for (const bad of ["", "0123456789abcdef", ROOM.slice(0, 31), `${ROOM}0`, ROOM.toUpperCase(), "not-hex!"]) {
+      const res = await beat(
+        machine,
+        machine.installationId,
+        JSON.stringify({ roomId: bad, signalingDeviceId: "0123456789abcdef", displayName: "Never Lands" }),
+      );
+      expect(res.status, `roomId ${JSON.stringify(bad)}`).toBe(400);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
+    }
+    expect(await row()).toMatchObject({ roomId: ROOM, signalingDeviceId: null, label: "Den PC" });
   });
 });

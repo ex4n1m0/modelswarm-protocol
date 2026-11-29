@@ -16,10 +16,7 @@
 -- and NOT tied to one account: every machine of a room shares the value, and
 -- the schema does not say which account a room id belongs to — the directory
 -- always narrows to the caller's ACCOUNT first and matches the room only
--- inside it. The partial index serves that lookup and stays empty while no
--- machine has reported a room.
+-- inside it. Every binding starts at NULL: a fresh bind, and a re-bind of
+-- an existing row (a machine that signs in again after a revoke).
 ALTER TABLE account_machines
   ADD COLUMN room_id varchar(64);
-
-CREATE INDEX account_machines_room_idx
-  ON account_machines (room_id) WHERE room_id IS NOT NULL;

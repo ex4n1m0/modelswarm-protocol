@@ -144,7 +144,7 @@ async function listedIds(m: SignedIn): Promise<string[]> {
   return (await directoryRows(m)).map((row) => row.installationId).sort();
 }
 
-async function machinesOf(cookie: string): Promise<Array<{ installationId: string; status: string; roomId: string | null }>> {
+async function machinesOf(cookie: string): Promise<Array<{ installationId: string; status: string; roomSuffix: string | null }>> {
   const res = await machinesRoute.GET(
     new Request("http://tracker.local/api/v1/account/machines", { headers: { cookie, "x-forwarded-for": nextIp() } }),
   );
@@ -189,19 +189,37 @@ describe("room-scoped directory (migration 0013)", () => {
     });
   });
 
-  it("the website's machine list is not room-scoped: every machine of the account, each with its roomId", async () => {
+  it("a binding starts with no room: a machine that is bound again has none until its next heartbeat", async () => {
+    const { acct, a1 } = await twoRoomsAndALoner();
+    const roomOf = async () =>
+      (await machinesOf(acct.cookie)).find((row) => row.installationId === a1.installationId)?.roomSuffix;
+    expect(await roomOf()).toBe(ROOM_A.slice(-8));
+    expect(
+      await rig.store.bindMachineToAccount({
+        userId: acct.userId,
+        installationId: a1.installationId,
+        label: "A1 again",
+        now: rig.ctx.now(),
+      }),
+    ).toBe("created");
+    expect((await rig.store.listAccountMachines(acct.userId)).find((m) => m.installationId === a1.installationId)?.roomId).toBeNull();
+    expect(await roomOf()).toBeNull();
+  });
+
+  it("the website's machine list is not room-scoped: every machine of the account, each with its room's last eight characters — never the full id", async () => {
     const { acct, a1, a2, b1, loner } = await twoRoomsAndALoner();
 
     const rows = await machinesOf(acct.cookie);
     expect(rows).toHaveLength(4);
     expect(rows).toEqual(
       expect.arrayContaining([
-        expect.objectContaining({ installationId: a1.installationId, status: "active", roomId: ROOM_A }),
-        expect.objectContaining({ installationId: a2.installationId, status: "active", roomId: ROOM_A }),
-        expect.objectContaining({ installationId: b1.installationId, status: "active", roomId: ROOM_B }),
-        expect.objectContaining({ installationId: loner.installationId, status: "active", roomId: null }),
+        expect.objectContaining({ installationId: a1.installationId, status: "active", roomSuffix: ROOM_A.slice(-8) }),
+        expect.objectContaining({ installationId: a2.installationId, status: "active", roomSuffix: ROOM_A.slice(-8) }),
+        expect.objectContaining({ installationId: b1.installationId, status: "active", roomSuffix: ROOM_B.slice(-8) }),
+        expect.objectContaining({ installationId: loner.installationId, status: "active", roomSuffix: null }),
       ]),
     );
+    for (const row of rows) expect(row).not.toHaveProperty("roomId");
   });
 
   it("the directory follows the heartbeat: leaving a room empties the machine's own list and drops it from its room-mates' lists", async () => {

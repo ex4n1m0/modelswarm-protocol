@@ -117,8 +117,10 @@ account's ACTIVE machines whose `roomId` equals the caller's own, the caller
 itself included, each row carrying `roomId`. A caller in no room gets
 `{"machines": []}`, never the whole account. The schema is strict, so a
 client that sends `roomId` to a tracker without rooms gets 400
-(`invalid_body`) and leaves the key out. The cookie-authed
-`GET /account/machines` stays account-wide and shows each machine's room.
+(`invalid_body`); the app sends that heartbeat again at once without the
+key and leaves the key out for a while. The cookie-authed
+`GET /account/machines` stays account-wide and gives each machine's room as
+`roomSuffix` — the last eight characters of the id, never the whole id.
 
 **Automatic approval (deployment option, 2026-10-06).** A tracker MAY
 auto-approve device codes at `/auth/device/start` (`DEVICE_AUTO_APPROVE=1`):

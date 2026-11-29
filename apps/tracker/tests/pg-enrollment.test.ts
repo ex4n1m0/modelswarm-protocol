@@ -232,6 +232,14 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
     expect((await row())?.roomId).toBe(ROOM);
     expect((await roomBeat(JSON.stringify({ roomId: null }))).status).toBe(200);
     expect((await row())?.roomId).toBeNull();
+    // Every binding starts with no room: binding the machine again clears it.
+    const labelled = (await row())?.label ?? null;
+    expect(
+      await store.bindMachineToAccount({ userId, installationId: ids.installationId, label: labelled, now: nowMs }),
+    ).toBe("created");
+    expect((await row())?.roomId).toBeNull();
+    expect((await roomBeat(JSON.stringify({ roomId: ROOM }))).status).toBe(200);
+    expect((await row())?.roomId).toBe(ROOM);
 
     expect(await store.hasLiveSession(ids.installationId, nowMs)).toBe(true);
     // Logout with the OLDER of the two sessions: only that session ends — the

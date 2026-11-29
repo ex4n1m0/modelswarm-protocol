@@ -126,12 +126,12 @@ function beat(m: SignedIn, body = "{}"): Promise<Response> {
 
 async function machinesOf(
   cookie: string,
-): Promise<Array<{ installationId: string; status: string; label: string | null; roomId: string | null }>> {
+): Promise<Array<{ installationId: string; status: string; label: string | null; roomSuffix: string | null }>> {
   const res = await machinesRoute.GET(
     new Request("http://tracker.local/api/v1/account/machines", { headers: { cookie, "x-forwarded-for": nextIp() } }),
   );
   if (res.status !== 200) throw new Error(`machines failed: ${res.status} ${await res.text()}`);
-  return ((await res.json()) as { machines: Array<{ installationId: string; status: string; label: string | null; roomId: string | null }> })
+  return ((await res.json()) as { machines: Array<{ installationId: string; status: string; label: string | null; roomSuffix: string | null }> })
     .machines;
 }
 
@@ -151,7 +151,7 @@ describe("device login (ADR-046)", () => {
     // and in no room until it says otherwise.
     const rows = await machinesOf(acct.cookie);
     expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ installationId: device.installationId, status: "active", label: null, roomId: null });
+    expect(rows[0]).toMatchObject({ installationId: device.installationId, status: "active", label: null, roomSuffix: null });
 
     // And the machine's own directory (signed + its new session) answers 200
     // with no dashboard approval — empty until the machine reports its room

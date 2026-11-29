@@ -275,8 +275,8 @@ export type AccountMachineStatus = "active" | "revoked";
  *  room the machine's heartbeat reported — an id the app derives off-line
  *  from the room word, never the word itself — and the machine directory is
  *  scoped to it; null while the machine is in no room. Only the heartbeat
- *  writes it: a fresh bind starts at null, a re-bind of an existing row
- *  leaves the stored value. label is null until the owner names the machine
+ *  writes it, and every binding starts at null — a re-bind of an existing
+ *  row too. label is null until the owner names the machine
  *  or a heartbeat auto-populates it from the display name (only while NULL
  *  — renames win). */
 export interface AccountMachineRecord {
@@ -1493,11 +1493,13 @@ export class MemoryStore implements TrackerStore {
       existing.label = rec.label;
       existing.status = "active";
       existing.approvedAt = rec.now;
-      // Liveness and the signaling mapping are per-binding: a re-activated
-      // row has not been seen under it and carries no connect mapping until
-      // the machine heartbeats one (mirrors the Pg upsert's NULL resets).
+      // Liveness, the signaling mapping and the room are per-binding: a
+      // re-activated row has not been seen under it and carries no connect
+      // mapping and no room until the machine heartbeats them (mirrors the
+      // Pg upsert's NULL resets).
       existing.lastSeenAt = null;
       existing.signalingDeviceId = null;
+      existing.roomId = null;
     } else {
       this.accountMachines.set(`${rec.userId}:${rec.installationId}`, {
         userId: rec.userId,
@@ -2943,7 +2945,7 @@ export class PgStore implements TrackerStore {
          VALUES ($1, $2, $3, 'active', $4, $4)
          ON CONFLICT (user_id, installation_id) DO UPDATE
            SET label = EXCLUDED.label, status = 'active', approved_at = EXCLUDED.approved_at,
-               last_seen_at = NULL, signaling_device_id = NULL`,
+               last_seen_at = NULL, signaling_device_id = NULL, room_id = NULL`,
         [rec.userId, rec.installationId, rec.label, at],
       );
       return "created";

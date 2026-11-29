@@ -116,7 +116,7 @@ interface ListedMachine {
   installationId: string;
   status: string;
   lastSeenAt: string | null;
-  roomId: string | null;
+  roomSuffix: string | null;
 }
 
 async function listedMachines(token: string): Promise<ListedMachine[]> {
@@ -140,7 +140,7 @@ describe("machine heartbeat", () => {
     expect((await rig.store.listAccountMachines(acct.userId))[0]!.lastSeenAt).toBeNull();
     expect((await listedMachines(acct.token))[0]!.lastSeenAt).toBeNull();
     expect((await rig.store.listAccountMachines(acct.userId))[0]!.roomId).toBeNull();
-    expect((await listedMachines(acct.token))[0]!.roomId).toBeNull();
+    expect((await listedMachines(acct.token))[0]!.roomSuffix).toBeNull();
 
     const res = await beat(machine);
     expect(res.status).toBe(200);
@@ -259,7 +259,7 @@ describe("machine heartbeat", () => {
     expect(join.status).toBe(200);
     expect((await row()).roomId).toBe(ROOM);
     // The website's machine list carries the room too.
-    expect((await listedMachines(acct.token))[0]!.roomId).toBe(ROOM);
+    expect((await listedMachines(acct.token))[0]!.roomSuffix).toBe(ROOM.slice(-8));
 
     // Absent keeps the stored one — a bare liveness payload, or one that
     // names only other contact fields.
@@ -271,7 +271,7 @@ describe("machine heartbeat", () => {
     const leave = await beat(machine, machine.installationId, JSON.stringify({ roomId: null }));
     expect(leave.status).toBe(200);
     expect((await row()).roomId).toBeNull();
-    expect((await listedMachines(acct.token))[0]!.roomId).toBeNull();
+    expect((await listedMachines(acct.token))[0]!.roomSuffix).toBeNull();
 
     // A malformed id refuses the WHOLE payload (strict schema, before any
     // store call): the contact fields riding along with it never land.

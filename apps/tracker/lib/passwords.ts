@@ -95,7 +95,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
 let dummyHashCache: string | null = null;
 
 /** A well-formed stored hash of an unguessable password. Login verifies
- *  against this when the email is unknown so the failure timing and the
+ *  against this when the user name is unknown so the failure timing and the
  *  error body are indistinguishable from a wrong password (no user
  *  enumeration). */
 export async function dummyPasswordHash(): Promise<string> {

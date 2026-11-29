@@ -20,7 +20,7 @@ export async function GET(req: Request): Promise<Response> {
   }
   return jsonOk({
     userId: user.userId,
-    email: user.email,
+    userName: user.userName,
     displayName: user.displayName,
     createdAt: new Date(user.createdAt).toISOString(),
   });

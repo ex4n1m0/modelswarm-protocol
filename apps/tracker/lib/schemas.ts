@@ -312,13 +312,23 @@ export const ModelRequestResolveSchema = z
 
 // -- website accounts (migration 0008; account layer over device enrollment)
 
-/** Normalized email: trimmed + lowercased before validation, stored that way
- *  so uniqueness is case-insensitive by construction. */
-const AccountEmail = z.string().trim().max(254).toLowerCase().email();
+/** Account user name — the account's identifier (migration 0012; the column
+ *  used to be an email address, until the owner asked for "user name and
+ *  password", 2026-11-29): trimmed + lowercased before validation and
+ *  stored that way, so "Alice" and "alice" are one account by construction.
+ *  3–32 characters out of letters, digits, `.`, `_`, `-`; the first and the
+ *  last character are a letter or a digit. */
+const AccountUserName = z
+  .string()
+  .trim()
+  .min(3)
+  .max(32)
+  .toLowerCase()
+  .regex(/^[a-z0-9][a-z0-9._-]*[a-z0-9]$/, "user name: 3-32 characters, letters, digits, . _ -");
 
 export const AccountSignupSchema = z
   .object({
-    email: AccountEmail,
+    userName: AccountUserName,
     password: z.string().min(10).max(128),
     displayName: z.string().trim().min(1).max(64),
   })
@@ -326,13 +336,30 @@ export const AccountSignupSchema = z
 
 export const AccountLoginSchema = z
   .object({
-    email: AccountEmail,
+    userName: AccountUserName,
     // Login bounds are looser than signup: any candidate password is run
     // through verification so the failure is 401 invalid_credentials, not a
     // 400 that would reveal which side was wrong.
     password: z.string().min(1).max(128),
   })
   .strict();
+
+/** POST /auth/device/login (ADR-046) — the DeepMulti client's sign-in. The
+ *  DEVICE signs the envelope (so the binding lands on the key that asked);
+ *  the body carries the ACCOUNT's credentials, bounded like AccountLoginSchema
+ *  (any candidate password reaches verification — one 401 for both sides). */
+export const DeviceLoginSchema = z
+  .object({
+    userName: AccountUserName,
+    password: z.string().min(1).max(128),
+    // The client's CONFIRMED answer to a 409 already_bound: move a machine
+    // that is active under another account into this one. Absent = refuse.
+    move: z.boolean().optional(),
+  })
+  .strict();
+
+/** POST /auth/device/logout (ADR-046) — an empty body. */
+export const DeviceLogoutSchema = z.object({}).strict();
 
 /** POST /account/devices/approve — same pairing-code alphabet as the admin
  *  DeviceApproveSchema above, plus an optional machine label. */
@@ -372,11 +399,11 @@ export const MachineHeartbeatSchema = z
   })
   .strict();
 
-/** POST /admin/account/reset-password — ops password recovery until email
- *  infra exists; sets a new hash for a known email. */
+/** POST /admin/account/reset-password — ops password recovery (no
+ *  self-service reset exists); sets a new hash for a known user name. */
 export const AdminAccountResetSchema = z
   .object({
-    email: AccountEmail,
+    userName: AccountUserName,
     newPassword: z.string().min(10).max(128),
   })
   .strict();

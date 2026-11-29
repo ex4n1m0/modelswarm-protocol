@@ -71,6 +71,16 @@ export class RateLimiter {
     return current.count <= limitPerMinute;
   }
 
+  /** True when the key has used its whole allowance in the current minute
+   *  (count >= limit): the NEXT `hit` would be refused. For a check that
+   *  must come BEFORE the costly work (a failed-sign-in counter: the
+   *  attempt after the last allowed failure is refused outright). */
+  reached(key: string, limitPerMinute: number): boolean {
+    const window = Math.floor(this.now() / WINDOW_MS);
+    const current = this.buckets.get(key);
+    return !!current && current.window === window && current.count >= limitPerMinute;
+  }
+
   /** Inspect without counting (used when a request is rejected earlier anyway). */
   isExceeded(key: string, limitPerMinute: number): boolean {
     const window = Math.floor(this.now() / WINDOW_MS);

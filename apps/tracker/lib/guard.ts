@@ -19,7 +19,17 @@ export async function guardPeerRequest<S extends z.ZodTypeAny>(
   schema: S,
   opts: { sessionRequired?: boolean } = {},
 ): Promise<
-  | { ok: true; ctx: TrackerContext; installationId: string; envelope: SignedEnvelope; body: z.infer<S> }
+  | {
+      ok: true;
+      ctx: TrackerContext;
+      installationId: string;
+      envelope: SignedEnvelope;
+      body: z.infer<S>;
+      /** The verified X-MSP-Session token (ADR-046: the heartbeat extends
+       *  it, the logout ends it). Empty only when the session was optional
+       *  and none was presented. */
+      sessionToken: string;
+    }
   | { ok: false; response: Response }
 > {
   const ctx = getTrackerContext();
@@ -37,6 +47,7 @@ export async function guardPeerRequest<S extends z.ZodTypeAny>(
     installationId: guard.installationId,
     envelope: guard.envelope,
     body: parsed.value,
+    sessionToken: guard.sessionToken,
   };
 }
 

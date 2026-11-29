@@ -11,11 +11,15 @@ const dbUrl = process.env.DATABASE_URL;
 /** Unique-per-run fixture ids so repeated runs never collide. */
 const uid = () => randomBytes(16).toString("hex");
 
+/** A per-run user name with the `pg-` mark: 3 + 29 = 32 characters, the
+ *  most a user name may have. */
+const pgName = (prefix = "pg-") => `${prefix}${uid().slice(0, 32 - prefix.length)}`;
+
 function accountUser(overrides: Partial<AccountUserRecord> = {}): AccountUserRecord {
   const id = uid();
   return {
     userId: id,
-    email: `${id}@example.com`,
+    userName: pgName(),
     passwordHash: `scrypt$65536$8$1$${Buffer.from("salt").toString("base64")}$${Buffer.from("hash").toString("base64")}`,
     displayName: "Pg User",
     createdAt: 1_800_000_000_000,
@@ -37,12 +41,12 @@ describe.skipIf(!dbUrl)("Pg account store", () => {
     store = new PgStore(dbUrl!, () => nowMs);
   }, 60_000);
 
-  it("createAccountUser + getByEmail/ById roundtrip; duplicate email throws", async () => {
-    const user = accountUser({ email: `dup-${uid()}@example.com` });
+  it("createAccountUser + getByName/ById roundtrip; duplicate user name throws", async () => {
+    const user = accountUser({ userName: pgName("dup-") });
     await store.createAccountUser(user);
-    expect(await store.getAccountUserByEmail(user.email)).toMatchObject({
+    expect(await store.getAccountUserByName(user.userName)).toMatchObject({
       userId: user.userId,
-      email: user.email,
+      userName: user.userName,
       displayName: user.displayName,
     });
     expect(await store.getAccountUserById(user.userId)).toMatchObject({ userId: user.userId });

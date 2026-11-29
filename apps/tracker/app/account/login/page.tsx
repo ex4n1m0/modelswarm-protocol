@@ -12,7 +12,7 @@ type Mode = "signin" | "signup";
 
 export default function AccountLoginPage() {
   const [mode, setMode] = useState<Mode>("signin");
-  const [email, setEmail] = useState("");
+  const [userName, setUserName] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -26,8 +26,8 @@ export default function AccountLoginPage() {
       const path = mode === "signin" ? "/api/v1/account/login" : "/api/v1/account/signup";
       const body =
         mode === "signin"
-          ? { email: email.trim(), password }
-          : { email: email.trim(), password, displayName: displayName.trim() };
+          ? { userName: userName.trim(), password }
+          : { userName: userName.trim(), password, displayName: displayName.trim() };
       const res = await fetch(path, {
         method: "POST",
         credentials: "same-origin",
@@ -80,16 +80,16 @@ export default function AccountLoginPage() {
         )}
 
         <label className="acct-label">
-          EMAIL
+          USER NAME
           <input
             className="acct-input"
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@example.com"
-            autoComplete="email"
+            type="text"
+            value={userName}
+            onChange={(e) => setUserName(e.target.value)}
+            placeholder="alice"
+            autoComplete="username"
             required
-            maxLength={254}
+            maxLength={32}
           />
         </label>
 

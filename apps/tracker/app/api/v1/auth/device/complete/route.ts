@@ -12,17 +12,16 @@ import { SESSION_TTL_MS } from "@/lib/constants";
 // migration 0010) a PENDING account claim gates the session too: the
 // device must first see who claimed it and answer at
 // /auth/device/claim-confirm — 200 {status:"claim_pending", claimedBy}
-// (masked email) instead of a token. The admin /verify approve and the
+// (masked user name) instead of a token. The admin /verify approve and the
 // auto-approve path (no claim rows touched) still complete directly.
 
-/** Masked claimer identity for the device-side confirm prompt: the local
- *  part keeps its first character only. The email (not the display name —
- *  which is choosable and confusable) is what lets the person at the
- *  machine spot a wrong-account claim. */
-function maskEmail(email: string): string {
-  const at = email.indexOf("@");
-  if (at <= 0) return "…";
-  return `${email.slice(0, 1)}***${email.slice(at)}`;
+/** Masked claimer identity for the device-side confirm prompt: the user
+ *  name keeps its first character only (`alice` -> `a***`). The user name
+ *  (not the display name — which is choosable and confusable) is what lets
+ *  the person at the machine spot a wrong-account claim. */
+function maskName(userName: string): string {
+  if (userName.length === 0) return "…";
+  return `${userName.slice(0, 1)}***`;
 }
 
 export const runtime = "nodejs";
@@ -56,7 +55,7 @@ export async function POST(req: Request) {
   // step, so it takes precedence over every approval path.
   if (device.claimedByUserId !== null && device.claimConfirmedAt === null) {
     const claimer = await ctx.store.getAccountUserById(device.claimedByUserId);
-    const claimedBy = claimer ? maskEmail(claimer.email) : "unknown account";
+    const claimedBy = claimer ? maskName(claimer.userName) : "unknown account";
     return jsonOk({ status: "claim_pending", claimedBy });
   }
   if (!device.approved) {

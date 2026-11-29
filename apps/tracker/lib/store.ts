@@ -243,10 +243,12 @@ export type InsertModelRequestResult = "inserted" | "duplicate";
 
 // -- website accounts (migration 0008) ----------------------------------------
 
-/** Website account user: email + self-describing scrypt password hash. */
+/** Website account user: user name (the identifier; lower-cased by the
+ *  request schemas, compared exactly here — migration 0012 renamed the
+ *  column from `email`) + self-describing scrypt password hash. */
 export interface AccountUserRecord {
   userId: string;
-  email: string;
+  userName: string;
   passwordHash: string;
   displayName: string;
   createdAt: number;
@@ -300,6 +302,19 @@ export interface TrackerStore {
 
   createSession(rec: SessionRecord): Promise<void>;
   getSession(token: string): Promise<SessionRecord | null>;
+  /** ADR-046: move a LIVE device session's expiry forward to `expiresAt`
+   *  (never back). The account heartbeat uses it to keep a signed-in machine
+   *  signed in. False when the row is unknown or already expired. */
+  extendSession(token: string, now: number, expiresAt: number): Promise<boolean>;
+  /** ADR-046: end a live device session by ageing it out (expires_at =
+   *  now). The row stays as the installation's census tombstone — createSession's
+   *  prune keeps the newest row per installation, so countEnrolledInstallations
+   *  does not move. False when unknown or already expired. */
+  expireSession(token: string, now: number): Promise<boolean>;
+  /** ADR-046: does the installation hold any device session that is still
+   *  live at `now`? The logout revokes the binding only when none does (a
+   *  newer sign-in's session keeps the binding it was made for). */
+  hasLiveSession(installationId: string, now: number): Promise<boolean>;
   /** Distinct installations holding an enrollment session ever — the
    *  auto-approval cap basis (bounded Sybil exposure). */
   countEnrolledInstallations(): Promise<number>;
@@ -488,10 +503,10 @@ export interface TrackerStore {
   }): Promise<void>;
 
   // -- website accounts (migration 0008) -----------------------------------------
-  /** Insert an account user; duplicates (unique email) throw — routes check
-   *  getAccountUserByEmail first and map the throw to 409 email_taken. */
+  /** Insert an account user; duplicates (unique user name) throw — routes
+   *  check getAccountUserByName first and map the throw to 409 name_taken. */
   createAccountUser(rec: AccountUserRecord): Promise<void>;
-  getAccountUserByEmail(email: string): Promise<AccountUserRecord | null>;
+  getAccountUserByName(userName: string): Promise<AccountUserRecord | null>;
   getAccountUserById(userId: string): Promise<AccountUserRecord | null>;
   /** Admin password reset: swap the hash AND delete every user_sessions
    *  row of that user — a reset that left a stolen 30-day cookie alive
@@ -518,6 +533,12 @@ export interface TrackerStore {
     label: string | null;
     now: number;
   }): Promise<"created" | "already_bound">;
+  /** ADR-046 (security review, S1): end EVERY active binding of the user —
+   *  the recovery step after a password reset, because a stolen password
+   *  lets a machine join the account by itself — and age out those
+   *  installations' live device sessions. Returns the installations that
+   *  were bound. */
+  endAccountDevices(userId: string, now: number): Promise<string[]>;
   /** Revoke one of the user's machines (frees the installation for another
    *  account to bind). Re-binding ALWAYS goes through
    *  bindMachineToAccount's exclusivity check — there is deliberately no
@@ -588,7 +609,7 @@ export class MemoryStore implements TrackerStore {
   private blocked = new Map<string, string>();
   private auditEpochs = new Map<string, number>();
   private accountUsers = new Map<string, AccountUserRecord>(); // key: userId
-  private accountUsersByEmail = new Map<string, string>(); // email -> userId
+  private accountUsersByName = new Map<string, string>(); // userName -> userId
   private userSessions = new Map<string, UserSessionRecord>();
   private accountMachines = new Map<string, AccountMachineRecord>(); // key: `${userId}:${installationId}`
   private sessionAuthorizations: Array<{
@@ -723,6 +744,27 @@ export class MemoryStore implements TrackerStore {
 
   async getSession(token: string): Promise<SessionRecord | null> {
     return this.sessions.get(token) ?? null;
+  }
+
+  async extendSession(token: string, now: number, expiresAt: number): Promise<boolean> {
+    const rec = this.sessions.get(token);
+    if (!rec || rec.expiresAt <= now) return false;
+    if (expiresAt > rec.expiresAt) rec.expiresAt = expiresAt;
+    return true;
+  }
+
+  async expireSession(token: string, now: number): Promise<boolean> {
+    const rec = this.sessions.get(token);
+    if (!rec || rec.expiresAt <= now) return false;
+    rec.expiresAt = now;
+    return true;
+  }
+
+  async hasLiveSession(installationId: string, now: number): Promise<boolean> {
+    for (const s of this.sessions.values()) {
+      if (s.installationId === installationId && s.expiresAt > now) return true;
+    }
+    return false;
   }
 
   async countEnrolledInstallations(): Promise<number> {
@@ -1341,18 +1383,18 @@ export class MemoryStore implements TrackerStore {
   }
 
   async createAccountUser(rec: AccountUserRecord): Promise<void> {
-    // Mirrors the Pg unique violation on email: duplicates throw, the route
-    // checks first and maps the throw to 409 email_taken. (userId is a
+    // Mirrors the Pg unique violation on user_name: duplicates throw, the
+    // route checks first and maps the throw to 409 name_taken. (userId is a
     // 128-bit random id — collisions are not a practical path.)
-    if (this.accountUsersByEmail.has(rec.email)) {
-      throw new Error("email_taken");
+    if (this.accountUsersByName.has(rec.userName)) {
+      throw new Error("name_taken");
     }
     this.accountUsers.set(rec.userId, { ...rec });
-    this.accountUsersByEmail.set(rec.email, rec.userId);
+    this.accountUsersByName.set(rec.userName, rec.userId);
   }
 
-  async getAccountUserByEmail(email: string): Promise<AccountUserRecord | null> {
-    const userId = this.accountUsersByEmail.get(email);
+  async getAccountUserByName(userName: string): Promise<AccountUserRecord | null> {
+    const userId = this.accountUsersByName.get(userName);
     const rec = userId ? this.accountUsers.get(userId) : undefined;
     return rec ? { ...rec } : null;
   }
@@ -1469,6 +1511,20 @@ export class MemoryStore implements TrackerStore {
     if (!rec) return false;
     rec.status = "revoked";
     return true;
+  }
+
+  async endAccountDevices(userId: string, now: number): Promise<string[]> {
+    const ended: string[] = [];
+    for (const m of this.accountMachines.values()) {
+      if (m.userId === userId && m.status === "active") {
+        m.status = "revoked";
+        ended.push(m.installationId);
+      }
+    }
+    for (const s of this.sessions.values()) {
+      if (s.expiresAt > now && ended.includes(s.installationId)) s.expiresAt = now;
+    }
+    return ended;
   }
 
   async setAccountMachineLabel(userId: string, installationId: string, label: string): Promise<boolean> {
@@ -1726,6 +1782,35 @@ export class PgStore implements TrackerStore {
       createdAt: 0,
       expiresAt: row.expires_at.getTime(),
     };
+  }
+
+  async extendSession(token: string, now: number, expiresAt: number): Promise<boolean> {
+    const rows = await this.query(
+      `UPDATE sessions SET expires_at = GREATEST(expires_at, $2::timestamptz)
+       WHERE token = $1 AND expires_at > $3::timestamptz
+       RETURNING token`,
+      [token, PgStore.iso(expiresAt), PgStore.iso(now)],
+    );
+    return rows.length > 0;
+  }
+
+  async expireSession(token: string, now: number): Promise<boolean> {
+    const rows = await this.query(
+      `UPDATE sessions SET expires_at = $2::timestamptz
+       WHERE token = $1 AND expires_at > $2::timestamptz
+       RETURNING token`,
+      [token, PgStore.iso(now)],
+    );
+    return rows.length > 0;
+  }
+
+  async hasLiveSession(installationId: string, now: number): Promise<boolean> {
+    const rows = await this.query(
+      `SELECT 1 FROM sessions
+       WHERE installation_id = $1 AND expires_at > $2::timestamptz LIMIT 1`,
+      [installationId, PgStore.iso(now)],
+    );
+    return rows.length > 0;
   }
 
   async countEnrolledInstallations(): Promise<number> {
@@ -2695,7 +2780,7 @@ export class PgStore implements TrackerStore {
   private static rowToAccountUser(row: Record<string, unknown>): AccountUserRecord {
     return {
       userId: row.user_id as string,
-      email: row.email as string,
+      userName: row.user_name as string,
       passwordHash: row.password_hash as string,
       displayName: row.display_name as string,
       createdAt: (row.created_at as Date).getTime(),
@@ -2721,20 +2806,20 @@ export class PgStore implements TrackerStore {
   }
 
   async createAccountUser(rec: AccountUserRecord): Promise<void> {
-    // A duplicate email raises Pg 23505 here — the route checked first and
-    // maps this throw to 409 email_taken.
+    // A duplicate user name raises Pg 23505 here — the route checked first
+    // and maps this throw to 409 name_taken.
     await this.query(
-      `INSERT INTO account_users (user_id, email, password_hash, display_name, created_at)
+      `INSERT INTO account_users (user_id, user_name, password_hash, display_name, created_at)
        VALUES ($1, $2, $3, $4, $5)`,
-      [rec.userId, rec.email, rec.passwordHash, rec.displayName, PgStore.iso(rec.createdAt)],
+      [rec.userId, rec.userName, rec.passwordHash, rec.displayName, PgStore.iso(rec.createdAt)],
     );
   }
 
-  async getAccountUserByEmail(email: string): Promise<AccountUserRecord | null> {
+  async getAccountUserByName(userName: string): Promise<AccountUserRecord | null> {
     const rows = await this.query(
-      `SELECT user_id, email, password_hash, display_name, created_at
-       FROM account_users WHERE email = $1`,
-      [email],
+      `SELECT user_id, user_name, password_hash, display_name, created_at
+       FROM account_users WHERE user_name = $1`,
+      [userName],
     );
     const row = rows[0];
     return row ? PgStore.rowToAccountUser(row as Record<string, unknown>) : null;
@@ -2742,7 +2827,7 @@ export class PgStore implements TrackerStore {
 
   async getAccountUserById(userId: string): Promise<AccountUserRecord | null> {
     const rows = await this.query(
-      `SELECT user_id, email, password_hash, display_name, created_at
+      `SELECT user_id, user_name, password_hash, display_name, created_at
        FROM account_users WHERE user_id = $1`,
       [userId],
     );
@@ -2868,6 +2953,24 @@ export class PgStore implements TrackerStore {
       [userId, installationId],
     );
     return rows.length > 0;
+  }
+
+  async endAccountDevices(userId: string, now: number): Promise<string[]> {
+    const rows = await this.query(
+      `UPDATE account_machines SET status = 'revoked'
+        WHERE user_id = $1 AND status = 'active'
+        RETURNING installation_id`,
+      [userId],
+    );
+    const ended = rows.map((row) => (row as { installation_id: string }).installation_id);
+    if (ended.length > 0) {
+      await this.query(
+        `UPDATE sessions SET expires_at = $1::timestamptz
+         WHERE installation_id = ANY($2::varchar[]) AND expires_at > $1::timestamptz`,
+        [PgStore.iso(now), ended],
+      );
+    }
+    return ended;
   }
 
   async setAccountMachineLabel(userId: string, installationId: string, label: string): Promise<boolean> {

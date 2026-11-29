@@ -186,7 +186,9 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
     // row and an owner-set label alone.
     await store.setAccountMachineLabel(userId, ids.installationId, "Pg Box");
     nowMs += 60_000; // a fresh per-installation rate window
-    expect((await signIn()).status).toBe(200);
+    const secondRes = await signIn();
+    expect(secondRes.status).toBe(200);
+    const second = (await secondRes.json()) as { token: string };
     expect(await store.listAccountMachines(userId)).toEqual([
       expect.objectContaining({ installationId: ids.installationId, status: "active", label: "Pg Box" }),
     ]);
@@ -210,15 +212,26 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
     expect((await store.getSession(login.token))!.expiresAt).toBe(nowMs + ACCOUNT_SESSION_TTL_MS);
 
     expect(await store.hasLiveSession(ids.installationId, nowMs)).toBe(true);
-    // Logout: the binding is revoked, the session is aged out and stays as a
-    // row (the census tombstone), and an ended session is never revived.
-    const logoutRes = await deviceLogout.POST(
+    // Logout with the OLDER of the two sessions: only that session ends — the
+    // binding stays for the newer one (a sign-out that lands after a newer
+    // sign-in must not revoke it).
+    const olderLogout = await deviceLogout.POST(
       signedRequest(keys, ids.installationId, login.token, "/api/v1/auth/device/logout", "{}", () => nowMs, { ip }),
+    );
+    expect(olderLogout.status).toBe(200);
+    expect((await store.listAccountMachines(userId))[0]?.status).toBe("active");
+    expect((await store.getSession(login.token))!.expiresAt).toBe(nowMs);
+    expect(await store.extendSession(login.token, nowMs, nowMs + 1000)).toBe(false);
+    expect(await store.hasLiveSession(ids.installationId, nowMs)).toBe(true);
+    // Logout: the binding is revoked, the last session is aged out and stays
+    // as a row (the census tombstone), and an ended session is never revived.
+    const logoutRes = await deviceLogout.POST(
+      signedRequest(keys, ids.installationId, second.token, "/api/v1/auth/device/logout", "{}", () => nowMs, { ip }),
     );
     expect(logoutRes.status).toBe(200);
     expect((await store.listAccountMachines(userId))[0]?.status).toBe("revoked");
-    expect((await store.getSession(login.token))!.expiresAt).toBe(nowMs);
-    expect(await store.extendSession(login.token, nowMs, nowMs + 1000)).toBe(false);
+    expect((await store.getSession(second.token))!.expiresAt).toBe(nowMs);
+    expect(await store.extendSession(second.token, nowMs, nowMs + 1000)).toBe(false);
     expect(await store.hasLiveSession(ids.installationId, nowMs)).toBe(false);
   });
 

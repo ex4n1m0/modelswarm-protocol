@@ -40,7 +40,13 @@ export const HubRegistrationSchema = z
   .object({
     peer_id: PeerId,
     public_key_b64: PubKeyB64,
-    addrs: z.array(z.string().max(256)).max(16),
+    // Generous on purpose (found live on 2026-11-30 with three chat nodes
+    // on one LAN): a node publishes a circuit address per relay candidate
+    // and one per chain of two, so its list passed 16 entries and 256
+    // characters; every later re-registration was refused, the record
+    // lapsed after 300 s, and the node's mailbox drain lost its registered
+    // key. 128 x 1024 stays far inside the 64 KiB body cap.
+    addrs: z.array(z.string().max(1024)).max(128),
     ts_ms: TsMs,
     sig_b64: SigB64,
   })

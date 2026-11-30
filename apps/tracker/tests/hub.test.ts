@@ -150,6 +150,27 @@ describe("hub reg / lookup", () => {
     expect(await got.json()).toEqual(reg); // every field unchanged
   });
 
+  it("reg takes the address list a node with several relay candidates publishes (many, some long) — and still bounds it", async () => {
+    const relay = (n: number) => `12D3KooW${String(n).padEnd(44, "A")}`;
+    const nested = (a: number, b: number) =>
+      `/ip4/192.168.100.40/udp/63736/quic-v1/p2p/${relay(a)}/p2p-circuit/p2p/${relay(b)}/p2p-circuit/p2p/${relay(9)}`;
+    const addrs = Array.from({ length: 100 }, (_, i) =>
+      i % 2 === 0 ? nested(1, 2 + (i % 7)) : `/ip4/192.168.100.${40 + (i % 4)}/tcp/${50000 + i}`,
+    );
+    expect(Math.max(...addrs.map((a) => a.length))).toBeGreaterThan(256);
+    const put = await regRoute.PUT(req("PUT", "/api/hub/reg", regRecord(ID_A, { addrs })));
+    expect(put.status).toBe(200);
+    // The bounds stand: one address too many, one too long.
+    const tooMany = await regRoute.PUT(
+      req("PUT", "/api/hub/reg", regRecord(ID_A, { addrs: Array.from({ length: 129 }, () => "/ip4/1.2.3.4/tcp/1") })),
+    );
+    expect(tooMany.status).toBe(400);
+    const tooLong = await regRoute.PUT(
+      req("PUT", "/api/hub/reg", regRecord(ID_A, { addrs: [`/ip4/1.2.3.4/tcp/${"1".repeat(1030)}`] })),
+    );
+    expect(tooLong.status).toBe(400);
+  });
+
   it("lookup of an unknown peer -> 404 (hub.rs maps to None)", async () => {
     expect((await lookupReq(ID_B.peerId)).status).toBe(404);
   });

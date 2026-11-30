@@ -45,7 +45,13 @@ export const HubRegistrationSchema = z
     // and one per chain of two, so its list passed 16 entries and 256
     // characters; every later re-registration was refused, the record
     // lapsed after 300 s, and the node's mailbox drain lost its registered
-    // key. 128 x 1024 stays far inside the 64 KiB body cap.
+    // key. 128 x 1024 is at most 128 KiB of addresses in one record — the
+    // record is SIGNED by the peer it names, so only that peer can put
+    // them there. What a node dials of it is bounded on the node's side
+    // (its first 32 addresses), so a stranger's record cannot turn one
+    // mail into a fan-out. (An earlier comment here put 128 KiB "far
+    // inside a 64 KiB body cap" — that cap is the inbox envelope's, not
+    // this route's.)
     addrs: z.array(z.string().max(1024)).max(128),
     ts_ms: TsMs,
     sig_b64: SigB64,

@@ -1,6 +1,15 @@
 // PUT /api/hub/room — publish who currently hosts a room (OnlyHumans hub port,
-// ADR-013 D4; hub.rs `register_room`). Account-ORTHOGONAL: D4 rooms are keyed
-// by word+GK (the 32-hex room_id), NOT by account — no session gate.
+// ADR-013 D4; hub.rs `register_room`). D4 rooms are keyed by word+GK (the
+// 32-hex room_id), NOT by account — but on THIS copy the route is gated by the
+// account row (ADR-019 in the DeepMulti repo, 2026-11-30; ADR-046): a SIGNED
+// device request with a live session, from a machine whose ACTIVE account row
+// holds body.room_id — the room its heartbeat reported. A caller not in that
+// room gets EXACTLY the answer of a room nobody hosts (404 unknown_request "no
+// host record"), so "not your room" and "no such room" cannot be told apart;
+// hub.rs treats any non-2xx as a failed registration and retries, and the app
+// starts a node only once the tracker has taken the room. The OnlyHumans
+// standalone hub is a separate deployment and is unchanged: there the route
+// stays account-orthogonal, with no session gate.
 //
 // The hub verifies the PUBLIC host-record signature AND that the host key
 // derives host_peer_id before the election (reference room.ts) — a forged or
@@ -16,7 +25,7 @@
 // hosts retry every ~120 s while records live 300 s).
 
 import { jsonError, jsonErrorFor, jsonOk } from "@/lib/errors";
-import { guardHubStore, guardPublicBody } from "@/lib/guard";
+import { guardHubStore, guardPeerRequest } from "@/lib/guard";
 import { roomHostVerified } from "@/lib/hub-crypto";
 import { HubRoomHostSchema, HUB_ROOM_FRESHNESS_MS } from "@/lib/hub-schemas";
 
@@ -26,9 +35,15 @@ export const dynamic = "force-dynamic";
 export async function PUT(req: Request): Promise<Response> {
   const hub = guardHubStore();
   if (!hub.ok) return hub.response;
-  const guarded = await guardPublicBody(req, HubRoomHostSchema, "public");
+  const guarded = await guardPeerRequest(req, HubRoomHostSchema);
   if (!guarded.ok) return guarded.response;
   const { ctx, body } = guarded;
+
+  // Only a machine the account server knows to be IN this room may say who
+  // hosts it; anybody else gets what a room nobody hosts gets, body included.
+  if ((await ctx.store.accountMachineRoom(guarded.installationId)) !== body.room_id) {
+    return jsonError(404, "unknown_request", "no host record");
+  }
 
   if (Math.abs(ctx.now() - body.ts_ms) > HUB_ROOM_FRESHNESS_MS) {
     return jsonErrorFor("stale_timestamp", "room ts outside the ±10 min window");

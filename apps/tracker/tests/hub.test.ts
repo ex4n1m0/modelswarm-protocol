@@ -7,8 +7,12 @@
 // REAL Ed25519 identities and sign the canonical preimages INDEPENDENTLY (the
 // same pipe-delimited strings the pinned client hub.rs signs — not by calling
 // the server's canonicalizers), so a verify-path bug cannot hide behind a
-// shared-helper tautology. Security regressions locked down: forged reg/room/mail
-// signatures, reg/room key≠id, and non-owner vs owner inbox drain. A focused
+// shared-helper tautology. Security regressions locked down: forged reg/mail
+// signatures, reg key≠id, and non-owner vs owner inbox drain. The ROOM routes
+// (PUT /api/hub/room, GET /api/hub/room/{roomId}) take a signed device request
+// of a machine in that room (ADR-046, 2026-11-30), so they are driven with an
+// account, a session and a heartbeat in tests/hub-room-gate.test.ts — the room
+// election, forged room signatures and room key≠id included. A focused
 // UpstashHubStore block mocks fetch to prove dm1: keyspace + dedicated-token
 // isolation.
 
@@ -16,8 +20,6 @@ import { createPrivateKey, randomBytes, sign as nodeSign } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as regRoute from "@/app/api/hub/reg/route";
 import * as lookupRoute from "@/app/api/hub/lookup/[peerId]/route";
-import * as roomRoute from "@/app/api/hub/room/route";
-import * as roomGetRoute from "@/app/api/hub/room/[roomId]/route";
 import * as inboxRoute from "@/app/api/hub/inbox/route";
 import * as inboxDrainRoute from "@/app/api/hub/inbox/[peerId]/route";
 import * as presenceRoute from "@/app/api/hub/presence/route";
@@ -125,7 +127,6 @@ function req(method: string, path: string, body?: unknown, ip = nextIp()): Reque
 }
 
 const lookupReq = (peerId: string) => lookupRoute.GET(req("GET", `/api/hub/lookup/${peerId}`), { params: Promise.resolve({ peerId }) });
-const roomGetReq = (roomId: string) => roomGetRoute.GET(req("GET", `/api/hub/room/${roomId}`), { params: Promise.resolve({ roomId }) });
 const drainReq = (peerId: string, ts: number, sig: string) =>
   inboxDrainRoute.GET(req("GET", `/api/hub/inbox/${peerId}?ts_ms=${ts}&sig_b64=${sig}`), { params: Promise.resolve({ peerId }) });
 
@@ -147,6 +148,27 @@ describe("hub reg / lookup", () => {
     const got = await lookupReq(ID_A.peerId);
     expect(got.status).toBe(200);
     expect(await got.json()).toEqual(reg); // every field unchanged
+  });
+
+  it("reg takes the address list a node with several relay candidates publishes (many, some long) — and still bounds it", async () => {
+    const relay = (n: number) => `12D3KooW${String(n).padEnd(44, "A")}`;
+    const nested = (a: number, b: number) =>
+      `/ip4/192.168.100.40/udp/63736/quic-v1/p2p/${relay(a)}/p2p-circuit/p2p/${relay(b)}/p2p-circuit/p2p/${relay(9)}/p2p-circuit/p2p/${ID_A.peerId}`;
+    const addrs = Array.from({ length: 100 }, (_, i) =>
+      i % 2 === 0 ? nested(1, 2 + (i % 7)) : `/ip4/192.168.100.${40 + (i % 4)}/tcp/${50000 + i}`,
+    );
+    expect(Math.max(...addrs.map((a) => a.length))).toBeGreaterThan(256);
+    const put = await regRoute.PUT(req("PUT", "/api/hub/reg", regRecord(ID_A, { addrs })));
+    expect(put.status).toBe(200);
+    // The bounds stand: one address too many, one too long.
+    const tooMany = await regRoute.PUT(
+      req("PUT", "/api/hub/reg", regRecord(ID_A, { addrs: Array.from({ length: 129 }, () => "/ip4/1.2.3.4/tcp/1") })),
+    );
+    expect(tooMany.status).toBe(400);
+    const tooLong = await regRoute.PUT(
+      req("PUT", "/api/hub/reg", regRecord(ID_A, { addrs: [`/ip4/1.2.3.4/tcp/${"1".repeat(1030)}`] })),
+    );
+    expect(tooLong.status).toBe(400);
   });
 
   it("lookup of an unknown peer -> 404 (hub.rs maps to None)", async () => {
@@ -190,54 +212,6 @@ describe("hub reg / lookup", () => {
     // Signed by A's key (valid signature) but claims B's peer id.
     const mismatch = regRecord(ID_A, { peer_id: ID_B.peerId });
     const res = await regRoute.PUT(req("PUT", "/api/hub/reg", mismatch));
-    expect(res.status).toBe(403);
-    expect(await errCode(res)).toBe("forbidden");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// room election
-describe("hub room NX election", () => {
-  it("first writer wins; a different host gets 409; lookup returns the winner", async () => {
-    const a = roomRecord(ID_A);
-    expect((await roomRoute.PUT(req("PUT", "/api/hub/room", a))).status).toBe(200);
-    expect((await roomRoute.PUT(req("PUT", "/api/hub/room", roomRecord(ID_B)))).status).toBe(409);
-    const got = await roomGetReq(ROOM_ID);
-    expect(got.status).toBe(200);
-    expect(await got.json()).toEqual(a);
-  });
-
-  it("the CURRENT host (same id + key) may refresh its own record", async () => {
-    await roomRoute.PUT(req("PUT", "/api/hub/room", roomRecord(ID_A)));
-    rig.advance(120_000);
-    const refreshed = roomRecord(ID_A); // new ts, same host id + key
-    expect((await roomRoute.PUT(req("PUT", "/api/hub/room", refreshed))).status).toBe(200);
-    expect(await (await roomGetReq(ROOM_ID)).json()).toEqual(refreshed);
-  });
-
-  it("a new host may claim after the record's TTL lapses", async () => {
-    await roomRoute.PUT(req("PUT", "/api/hub/room", roomRecord(ID_A)));
-    rig.advance(301_000);
-    expect((await roomRoute.PUT(req("PUT", "/api/hub/room", roomRecord(ID_B)))).status).toBe(200);
-  });
-
-  it("room lookup of an unhosted room -> 404; bad room id -> 400", async () => {
-    expect((await roomGetReq(ROOM_ID)).status).toBe(404);
-    expect((await roomGetReq("nothex")).status).toBe(400);
-  });
-
-  it("SECURITY: rejects a forged room host signature -> 403", async () => {
-    const forged = roomRecord(ID_A, { sig_b64: signHub(enc("not-the-room-preimage"), ID_A.seed) });
-    const res = await roomRoute.PUT(req("PUT", "/api/hub/room", forged));
-    expect(res.status).toBe(403);
-    expect(await errCode(res)).toBe("forbidden");
-    expect((await roomGetReq(ROOM_ID)).status).toBe(404); // never stored
-  });
-
-  it("SECURITY: rejects a room claim whose key does not derive the host id -> 403", async () => {
-    // A's key signing a claim that names B as host (a hijack/refresh attempt).
-    const mismatch = roomRecord(ID_A, { host_peer_id: ID_B.peerId });
-    const res = await roomRoute.PUT(req("PUT", "/api/hub/room", mismatch));
     expect(res.status).toBe(403);
     expect(await errCode(res)).toBe("forbidden");
   });

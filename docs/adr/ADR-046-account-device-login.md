@@ -321,3 +321,20 @@ byte for byte; an unsigned request, one without a session and one signed
 for another room's path get `401`; the founder flow holds end to end; and
 the election and signature checks of the ungated routes still hold behind
 the gate.
+
+**Registration limits (the same day).** `PUT /api/hub/reg` took at most 16
+addresses of 256 characters. A DeepMulti node behind a chain of relays
+publishes more, and longer ones; the hub answered `400 invalid_body`, the
+node's record lapsed, and with it every lookup of that node. The schema now
+takes 128 addresses of 1024 characters (`addrs: z.array(z.string().max(1024)).max(128)`).
+Nothing else about registration changed.
+
+**The app half (Remote.deepflux.space, its ADR-019).** The gate above closes
+the hub and the ten-moves bound closes the machine directory. The third way
+to be answered about a room was a chat Join sent straight to a member's
+node, which this tracker never sees. From the app commit that carries it, a
+member lets a Join through only when the account server's list of the
+member's own room — the list the directory route above scopes — has the
+joining machine, and answers every other Join alike, before anything else
+is looked at. So each of the three ways now begins with a move that this
+tracker counts.

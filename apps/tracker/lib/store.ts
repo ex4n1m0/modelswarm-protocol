@@ -281,8 +281,10 @@ export type AccountMachineStatus = "active" | "revoked";
  *  row too. roomMoves and roomWindowStartedAt (migration 0014) bound how often
  *  the room may CHANGE: the moves of the current window, refused ones
  *  included (at most ROOM_MOVES_PER_HOUR are taken), and when that window
- *  opened — null until the first move. Unlike the room they outlive a
- *  re-bind: a machine that signs in again does not refill its allowance.
+ *  opened — null until the first move. A move is a heartbeat naming an id
+ *  other than the stored room; leaving (a present null) is not one and
+ *  touches neither number — it is always taken. Unlike the room they outlive
+ *  a re-bind: a machine that signs in again does not refill its allowance.
  *  label is null until the owner names the machine
  *  or a heartbeat auto-populates it from the display name (only while NULL
  *  — renames win). */
@@ -564,15 +566,18 @@ export interface TrackerStore {
    *  lastSeenAt, set-or-clear signalingDeviceId (present means set — null
    *  clears, so a sharing-off machine drops out of the controllable
    *  directory; absent keeps the stored mapping for bare liveness payloads),
-   *  set-or-clear roomId under the same rule (null = the machine left its
-   *  room) — except that a CHANGE of room is taken only while the row has
-   *  moves left in its window (ROOM_MOVES_PER_HOUR per ROOM_MOVES_WINDOW_MS,
-   *  a fixed window opened by the row's first move; leaving is a move,
-   *  repeating the stored room is not; a refused move keeps the stored room
-   *  and still counts) — and auto-populate a NULL label from the display
-   *  name (renames win). True iff an active row was touched — no active
-   *  binding (never bound, or revoked) is false, which the heartbeat route
-   *  maps to 404 unknown_machine. */
+   *  and the room, under three rules. A present null — the machine left —
+   *  is ALWAYS taken and costs nothing: it is no move, so it opens no
+   *  window and counts nothing (leaving tells the caller nothing about
+   *  which rooms exist). Absent keeps everything. A present id other than
+   *  the stored room is a MOVE, taken only while the row has moves left in
+   *  its window (ROOM_MOVES_PER_HOUR per ROOM_MOVES_WINDOW_MS, a fixed
+   *  window opened by the row's first move; a stored null differs from
+   *  every id, repeating the stored room is not a move; a refused move
+   *  keeps the stored room and still counts). Then auto-populate a NULL
+   *  label from the display name (renames win). True iff an active row was
+   *  touched — no active binding (never bound, or revoked) is false, which
+   *  the heartbeat route maps to 404 unknown_machine. */
   updateMachineContact(
     installationId: string,
     contact: { signalingDeviceId?: string | null; roomId?: string | null; displayName?: string },
@@ -1577,12 +1582,20 @@ export class MemoryStore implements TrackerStore {
       if (rec.installationId === installationId && rec.status === "active") {
         rec.lastSeenAt = now;
         if (contact.signalingDeviceId !== undefined) rec.signalingDeviceId = contact.signalingDeviceId;
-        if (contact.roomId !== undefined && contact.roomId !== rec.roomId) {
-          // A move (0014): a present room that differs from the stored one
-          // — leaving is one, repeating the stored room is not. Taken while
-          // the window has moves left; the same three cases as PgStore's
-          // UPDATE. A refused move leaves the room and still counts: a try
-          // is a try.
+        if (contact.roomId === null) {
+          // Leaving is free (0014): a present null is ALWAYS taken, and it is
+          // no move — it opens no window and touches neither the count nor
+          // the window start. A leave tells the caller nothing about which
+          // rooms exist, and a refused one would keep the machine inside a
+          // room its user believes they left. The same first arm as
+          // PgStore's UPDATE.
+          rec.roomId = null;
+        } else if (contact.roomId !== undefined && contact.roomId !== rec.roomId) {
+          // A move (0014): a present id other than the stored one — a stored
+          // null differs from every id, repeating the stored room is not a
+          // move. Taken while the window has moves left; the same cases as
+          // PgStore's UPDATE. A refused move leaves the room and still
+          // counts: a try is a try.
           if (rec.roomWindowStartedAt === null || now - rec.roomWindowStartedAt >= ROOM_MOVES_WINDOW_MS) {
             rec.roomWindowStartedAt = now;
             rec.roomMoves = 1;
@@ -3067,20 +3080,29 @@ export class PgStore implements TrackerStore {
     // ABSENT keeps the stored one (bare liveness payloads). Label
     // auto-populates only while NULL — owner renames always win.
     //
-    // A CHANGE of room is a move (0014), taken only while the row has moves
-    // left in its window; a refused one keeps the room and still counts.
-    // Postgres evaluates every SET expression against the OLD row, so the
-    // three CASEs each re-derive the same verdict from room_id,
-    // room_window_started_at and room_moves as they were — one statement, no
-    // read-modify-write a concurrent heartbeat could slip between. The
-    // window is fixed and an hour long: the first move after one has closed
-    // opens the next and is its first. IS NOT DISTINCT FROM makes "asked
-    // null while in no room" a repeat, not a move.
+    // Leaving is free (0014): a present null ($10, the same
+    // `roomId === null` test the MemoryStore makes) is always taken, and it
+    // is the FIRST arm of each CASE, so that it never reaches the move logic
+    // below — no window opens and nothing is counted. A leave tells the
+    // caller nothing about which rooms exist, and a refused one would keep
+    // the machine inside a room its user believes they left.
+    //
+    // A CHANGE of room — a present id other than the stored one — is a move
+    // (0014), taken only while the row has moves left in its window; a
+    // refused one keeps the room and still counts. Postgres evaluates every
+    // SET expression against the OLD row, so the three CASEs each re-derive
+    // the same verdict from room_id, room_window_started_at and room_moves
+    // as they were — one statement, no read-modify-write a concurrent
+    // heartbeat could slip between. The window is fixed and an hour long:
+    // the first move after one has closed opens the next and is its first.
+    // IS NOT DISTINCT FROM makes repeating the stored room no move (a NULL
+    // never reaches that arm: the first one has taken it).
     const rows = await this.query(
       `UPDATE account_machines SET
          last_seen_at = $2,
          signaling_device_id = CASE WHEN $5 THEN $3 ELSE signaling_device_id END,
          room_id = CASE
+           WHEN $10 THEN $6
            WHEN NOT $7 THEN room_id
            WHEN room_id IS NOT DISTINCT FROM $6 THEN room_id
            WHEN room_window_started_at IS NULL
@@ -3088,11 +3110,13 @@ export class PgStore implements TrackerStore {
            WHEN room_moves < $9 THEN $6
            ELSE room_id END,
          room_window_started_at = CASE
+           WHEN $10 THEN room_window_started_at
            WHEN NOT $7 OR room_id IS NOT DISTINCT FROM $6 THEN room_window_started_at
            WHEN room_window_started_at IS NULL
              OR room_window_started_at <= $2::timestamptz - make_interval(secs => $8::double precision / 1000) THEN $2::timestamptz
            ELSE room_window_started_at END,
          room_moves = CASE
+           WHEN $10 THEN room_moves
            WHEN NOT $7 OR room_id IS NOT DISTINCT FROM $6 THEN room_moves
            WHEN room_window_started_at IS NULL
              OR room_window_started_at <= $2::timestamptz - make_interval(secs => $8::double precision / 1000) THEN 1
@@ -3110,6 +3134,7 @@ export class PgStore implements TrackerStore {
         contact.roomId !== undefined,
         ROOM_MOVES_WINDOW_MS,
         ROOM_MOVES_PER_HOUR,
+        contact.roomId === null,
       ],
     );
     return rows.length > 0;

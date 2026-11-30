@@ -205,15 +205,30 @@ bounded the tries. The server bounds them.
 
 **The rule.** A machine may change its room at most ten times per hour
 (`ROOM_MOVES_PER_HOUR` in `ROOM_MOVES_WINDOW_MS`). A *move* is a heartbeat
-whose `roomId` differs from the stored one. Leaving — `roomId: null` — is a
-move like any other. Repeating the stored room is not a move, nor is asking
-to leave while already in no room, and a heartbeat without `roomId` never
-moves. The window is fixed: it opens at the machine's first move after the
-previous one closed and lasts an hour, whether the allowance is used or
-not. A move over the limit is **not taken** — the row keeps its room — and
-it still counts, like every try. It is enforced in the heartbeat's update
-alone, in one statement (on Postgres the room, the window and the count are
-computed from the old row together).
+whose `roomId` is an id other than the stored room. Repeating the stored
+room is not a move, and a heartbeat without `roomId` never moves. The
+window is fixed: it opens at the machine's first move after the previous
+one closed and lasts an hour, whether the allowance is used or not. A move
+over the limit is **not taken** — the row keeps its room — and it still
+counts, like every try. It is enforced in the heartbeat's update alone, in
+one statement (on Postgres the room, the window and the count are computed
+from the old row together).
+
+**Leaving is free.** `roomId: null` is always taken and is never a move:
+over the limit or not, it opens no window and touches neither the count
+nor the window start. A leave tells the tracker nothing about which rooms
+exist — the one thing the bound is for — so refusing it protects nothing
+and costs the user the one thing they asked for. It mattered: the first
+version of this rule counted a leave as a move, so a machine over its
+limit that pressed "Leave" was refused like any other move and stayed in
+its old room's trust group for up to an hour while its user believed they
+had left (a review, the same day). In the update the leave is the first
+case, ahead of the move logic. Asking to leave while already in no room
+changes nothing and counts nothing, as before. A leave refills nothing
+either: a machine over its limit that leaves is in no room, and naming a
+room — the one it just left included — is refused until its window closes.
+Every leave is answered `roomAccepted: true`, the stored room being then
+the one it asked for.
 
 **The heartbeat itself does not change.** A refused move is still an
 accepted heartbeat: `200`, `last_seen_at` touched, the session extended. The
@@ -237,3 +252,72 @@ default 0: the moves of the current window, refused ones included) and
 `account_machines.room_window_started_at` (timestamptz, NULL until the first
 move). Every row that exists before the migration starts with a full
 allowance.
+
+## 2026-11-30 — the hub answers a room only to a machine the account server knows to be in it
+
+**Why.** The tracker hosts its own copy of the OnlyHumans hub
+(`/api/hub/*`, ADR-013 D4), and a room's chat begins at two of its routes:
+`GET /api/hub/room/{roomId}` asks who hosts a room, `PUT /api/hub/room`
+says who does. Both were public — a per-IP limit and nothing else. A room
+id can be computed only by a machine of the account, which is what the
+ten-moves bound above relies on; but that bound limits the machine directory
+alone. A machine that is still in the account could compute the id of any
+room word it guessed and ask the hub whether that room was live — about 120
+tries a minute, and not one move. Found by the review of that bound, the
+same day.
+
+**The rule.** On this tracker both room routes take what every account
+route takes: the signed device envelope (verified against the key the
+machine registered at `/auth/device/start`) and a live `X-MSP-Session`.
+Then the caller's ACTIVE account row must hold that very room — `roomId`
+in the path for the lookup, `room_id` in the body for the claim — the room
+its own heartbeat reported. A caller not in the room gets exactly what a
+room nobody hosts gets: `404 unknown_request`, `no host record`, the same
+body to the byte. "Not your room" and "no such room" cannot be told apart
+by status or body, and a machine in no room, one revoked from the account
+and one that never joined it all read the same answer (the row's room is
+null, undefined and undefined, never an id). Everything past the gate is as
+before: the verbatim record, the ±10 min freshness, the public host
+signature and its key-to-id binding, first-writer-wins. The per-IP limit on
+the lookup stays, ahead of the envelope.
+
+The room id is inside the signed `path`, as on every signed route:
+`/api/hub/room/{roomId}` and `/api/hub/room`, the URL path exactly. An
+envelope signed for one room's path is refused on another's (`401`). A
+claim the gate refuses is a failed registration to the client — `hub.rs`
+treats any non-2xx that way and retries — and the app starts its chat node
+only once the tracker has taken the room, so an honest machine does not
+meet it. With the bound, the hub now costs what the directory costs: both
+are read only from inside a room, and getting into a room is what the bound
+limits.
+
+**Deployment order.** The gate is not additive for the client, and it is
+the tracker that moves first. A client built before it sends both requests
+unsigned and is answered `401` on this tracker, so the chat inside a room
+cannot start for it — the one thing these routes are for; the machine
+grouping never depended on the hub and goes on. A client built after it
+signs both and is answered by either tracker, gated or not (an ungated one
+ignores the envelope). So the tracker is deployed before the app that
+signs: strangers stop being answered about rooms on the server first,
+whatever the installed clients send.
+
+**Not changed.** The hub's other routes (`reg`, `lookup`, `inbox`,
+`presence`) are as they were. The OnlyHumans standalone hub is a separate
+deployment and keeps its public room routes.
+
+**Left as it is, said plainly.** A refused lookup answers without reading
+the hub, an allowed one reads it first; a caller can only time that
+difference on its own room, which it already knows. And the host a machine
+names is a libp2p identity, not its device key: the gate decides which
+machine may publish a record for a room, the record's signature decides
+which host key signed it, and nothing ties the two together — a machine in
+the room may name any host key it holds.
+
+**Tests.** `tests/hub-room-gate.test.ts` drives both routes with the real
+handlers and a machine signed into an account: one in the room reads its
+record and claims hosting; the same machine, a machine in no room, a revoked
+one and one that never joined an account all get the unknown-room answer,
+byte for byte; an unsigned request, one without a session and one signed
+for another room's path get `401`; the founder flow holds end to end; and
+the election and signature checks of the ungated routes still hold behind
+the gate.

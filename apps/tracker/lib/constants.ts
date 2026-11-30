@@ -48,7 +48,9 @@ export const LOGIN_FAILURES_PER_NAME_PER_MINUTE = 5;
  *  The window is FIXED: it opens at the machine's first move after the last
  *  one closed and lasts the whole span, used or not. A refused move still
  *  counts; a heartbeat that repeats the stored room, or names no room,
- *  costs nothing. Not refilled by a new sign-in. */
+ *  costs nothing — and so does LEAVING (a present null): it is always taken,
+ *  never counted, and opens no window, because it tells the caller nothing
+ *  about which rooms exist. Not refilled by a new sign-in. */
 export const ROOM_MOVES_PER_HOUR = 10;
 export const ROOM_MOVES_WINDOW_MS = 60 * 60 * 1000;
 

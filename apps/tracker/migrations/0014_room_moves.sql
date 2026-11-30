@@ -6,11 +6,17 @@
 -- find out which rooms exist is to try room words one by one: move into the
 -- candidate's room and read the machine directory. Each try costs one
 -- heartbeat. These two columns bound the tries. A MOVE is a heartbeat whose
--- roomId differs from the stored one — leaving (a present null) is a move
--- too, repeating the stored room is not — and a move is taken only while
--- the row has made fewer than ten moves in its current window. A refused
--- move changes nothing but the count: the machine stays where it was, and
--- the heartbeat still counts as liveness.
+-- roomId is an id other than the stored room — repeating the stored room is
+-- not a move — and a move is taken only while the row has made fewer than
+-- ten moves in its current window. A refused move changes nothing but the
+-- count: the machine stays where it was, and the heartbeat still counts as
+-- liveness.
+--
+-- LEAVING IS NOT A MOVE. A present null (roomId: null) is always taken and
+-- touches neither column: it opens no window and counts nothing. A leave
+-- tells the caller nothing about which rooms exist, so there is nothing to
+-- bound — and refusing one would keep a machine in its old room's trust
+-- group for up to an hour while its user believes they left.
 --
 -- room_moves is the number of moves in the current window, the refused ones
 -- included — a refused try is still a try. room_window_started_at is when that

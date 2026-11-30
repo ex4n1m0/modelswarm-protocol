@@ -296,7 +296,7 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
     expect((await store.getSession(login.token))!.expiresAt).toBe(nowMs);
   });
 
-  it("room moves (migration 0014) on Postgres: ten moves a window are taken, the eleventh is refused, and repeating a room is free", async () => {
+  it("room moves (migration 0014) on Postgres: ten moves a window are taken, the eleventh is refused, repeating a room is free, so is leaving, and the window closes on the millisecond", async () => {
     // The UPDATE computes room, window and count from the old row in one
     // statement — the MemoryStore suite cannot catch a SQL-level slip, so
     // the core of tests/account-heartbeat.test.ts runs here through the route.
@@ -378,5 +378,31 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
     expect(await row()).toMatchObject({ roomId: asked(ROOM_MOVES_PER_HOUR - 1), roomMoves: ROOM_MOVES_PER_HOUR, roomWindowStartedAt: nowMs });
     expect(await roomBeat(asked(ROOM_MOVES_PER_HOUR))).toBe(false);
     expect(await row()).toMatchObject({ roomMoves: ROOM_MOVES_PER_HOUR + 1, roomWindowStartedAt: nowMs });
+
+    // (c) Leaving is free — over the limit too. The present null is taken
+    // (the row is in no room) and touches neither column: no window opens,
+    // nothing is counted. So the allowance is what it was: naming a room is
+    // still refused, and still counts.
+    const secondOpenedAt = nowMs;
+    nowMs += 60_000;
+    expect(await roomBeat(null)).toBe(true);
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: ROOM_MOVES_PER_HOUR + 1, roomWindowStartedAt: secondOpenedAt, lastSeenAt: nowMs });
+    expect(await store.accountMachineRoom(ids.installationId)).toBeNull();
+    expect(await roomBeat(ROOM)).toBe(false);
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: ROOM_MOVES_PER_HOUR + 2, roomWindowStartedAt: secondOpenedAt });
+
+    // (d) The window boundary, to the millisecond. One millisecond short of
+    // the hour the window is still open — the move is refused. At the hour
+    // it has closed — the move is taken, opens the next window and is its
+    // first — and the move after that is the second of that window.
+    nowMs = secondOpenedAt + ROOM_MOVES_WINDOW_MS - 1;
+    expect(await roomBeat(ROOM_2)).toBe(false);
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: ROOM_MOVES_PER_HOUR + 3, roomWindowStartedAt: secondOpenedAt });
+    nowMs += 1;
+    expect(await roomBeat(ROOM_2)).toBe(true);
+    expect(await row()).toMatchObject({ roomId: ROOM_2, roomMoves: 1, roomWindowStartedAt: nowMs });
+    const thirdOpenedAt = nowMs;
+    expect(await roomBeat(ROOM)).toBe(true);
+    expect(await row()).toMatchObject({ roomId: ROOM, roomMoves: 2, roomWindowStartedAt: thirdOpenedAt });
   });
 });

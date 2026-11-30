@@ -3,9 +3,9 @@
 // happy path with lastSeenAt surfacing in the machines list, envelope/path
 // id mismatch, the unbound and revoked 404s, session expiry via the guard,
 // and the frozen exactly-{} body — and the bound on room moves (migration
-// 0014): ten an hour, refused beyond, told by `roomAccepted`. Same rig as
-// tests/account.test.ts: real route handlers with Request objects against
-// MemoryStore via makeRig.
+// 0014): ten an hour, refused beyond, told by `roomAccepted`, and leaving
+// free. Same rig as tests/account.test.ts: real route handlers with Request
+// objects against MemoryStore via makeRig.
 
 import { beforeEach, describe, expect, it } from "vitest";
 import * as signupRoute from "@/app/api/v1/account/signup/route";
@@ -299,7 +299,9 @@ describe("machine heartbeat", () => {
 // Room moves (migration 0014). A room id can be computed only by a machine
 // of the account, so a machine that is still in the account could otherwise
 // find out which rooms exist by trying words one by one — move in, read the
-// directory. Every heartbeat below is signed and goes through the route.
+// directory. Every heartbeat below is signed and goes through the route. A
+// move is a heartbeat naming an id other than the stored room; leaving (a
+// present null) never is one.
 
 interface HeartbeatReply {
   seenAt: string;
@@ -392,32 +394,123 @@ describe("room moves (0014)", () => {
     expect(await row()).toMatchObject({ roomId: ROOM, roomMoves: ROOM_MOVES_PER_HOUR + 1 });
   });
 
-  it("leaving the room is a move like any other: it costs one of the ten, and it can be the move that is refused", async () => {
-    const { machine, row } = await boundMachine("hb-leave");
-    // A join is a move, and so is the leave after it: two of the ten used.
-    const openedAt = rig.nowMs;
-    expect((await beatRoom(machine, ROOM)).roomAccepted).toBe(true);
-    expect((await beatRoom(machine, null)).roomAccepted).toBe(true);
-    expect(await row()).toMatchObject({ roomId: null, roomMoves: 2, roomWindowStartedAt: openedAt });
-    expect(await directoryRooms(machine)).toEqual([]);
-
-    // In no room already, asking to leave again is not a move: accepted, and free.
-    expect((await beatRoom(machine, null)).roomAccepted).toBe(true);
-    expect(await row()).toMatchObject({ roomId: null, roomMoves: 2 });
-
-    // The rest of the allowance, spent moving between rooms — so the machine ends in one.
-    let moves = 2;
-    while (moves < ROOM_MOVES_PER_HOUR) {
-      expect((await beatRoom(machine, moves % 2 === 0 ? ROOM : ROOM_2)).roomAccepted).toBe(true);
-      moves += 1;
+  // Leaving — a present null — is not a move (review, 2026-11-30): it is
+  // always taken, costs nothing and opens no window. A leave tells the
+  // caller nothing about which rooms exist, and a machine over its limit
+  // that pressed "Leave" used to stay in its old room's trust group for up
+  // to an hour while its user believed they had left.
+  it("leaving is free: over the limit it is still taken — the machine is in no room — and the allowance is exactly what it was", async () => {
+    const { machine, row } = await boundMachine("hb-leave-limit");
+    // The allowance spent on moves between rooms, so that the machine ends
+    // in one...
+    const asked = (i: number) => (i % 2 === 0 ? ROOM : ROOM_2);
+    for (let i = 0; i < ROOM_MOVES_PER_HOUR; i++) {
+      expect((await beatRoom(machine, asked(i))).roomAccepted, `move ${i + 1}`).toBe(true);
     }
-    const lastRoom = moves % 2 === 1 ? ROOM : ROOM_2;
-    expect(await row()).toMatchObject({ roomId: lastRoom, roomMoves: ROOM_MOVES_PER_HOUR, roomWindowStartedAt: openedAt });
+    const openedAt = rig.nowMs;
+    const tenth = asked(ROOM_MOVES_PER_HOUR - 1);
+    // ... and a move over the limit refused, as anywhere else.
+    rig.advance(60_000);
+    expect((await beatRoom(machine, asked(ROOM_MOVES_PER_HOUR))).roomAccepted).toBe(false);
+    const spent = await row();
+    expect(spent).toMatchObject({ roomId: tenth, roomMoves: ROOM_MOVES_PER_HOUR + 1, roomWindowStartedAt: openedAt });
 
-    // Out of moves: leaving is refused like any other — the machine stays.
-    expect((await beatRoom(machine, null)).roomAccepted).toBe(false);
-    expect(await row()).toMatchObject({ roomId: lastRoom, roomMoves: ROOM_MOVES_PER_HOUR + 1, roomWindowStartedAt: openedAt });
-    expect(await directoryRooms(machine)).toEqual([lastRoom]);
+    // Out of moves — and leaving is taken all the same: an ordinary
+    // heartbeat otherwise.
+    const left = await beatRoom(machine, null);
+    expect(left.roomAccepted).toBe(true);
+    expect(left.seenAt).toBe(new Date(rig.nowMs).toISOString());
+    expect(await row()).toMatchObject({
+      roomId: null,
+      roomMoves: spent.roomMoves,
+      roomWindowStartedAt: openedAt,
+      lastSeenAt: rig.nowMs,
+    });
+    expect(await directoryRooms(machine)).toEqual([]);
+    expect((await rig.store.getSession(machine.session))?.expiresAt).toBe(rig.nowMs + ACCOUNT_SESSION_TTL_MS);
+
+    // It bought nothing: naming a room — the one it just left, or any other
+    // — is refused as before, and still counts.
+    expect((await beatRoom(machine, tenth)).roomAccepted).toBe(false);
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: spent.roomMoves + 1, roomWindowStartedAt: openedAt });
+    expect(await directoryRooms(machine)).toEqual([]);
+  });
+
+  it("leaving opens no window and counts nothing: a machine that never moved, leaves, then enters — the entry is its first move", async () => {
+    const { machine, row } = await boundMachine("hb-leave-first");
+    // Never moved: in no room, no window, nothing counted.
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: 0, roomWindowStartedAt: null });
+
+    // It leaves — there is no room to leave — and nothing is counted for it.
+    expect((await beatRoom(machine, null)).roomAccepted).toBe(true);
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: 0, roomWindowStartedAt: null });
+
+    // Then it enters: its FIRST move, and the one that opens the window —
+    // at its own time.
+    rig.advance(60_000);
+    const enteredAt = rig.nowMs;
+    expect((await beatRoom(machine, ROOM)).roomAccepted).toBe(true);
+    expect(await row()).toMatchObject({ roomId: ROOM, roomMoves: 1, roomWindowStartedAt: enteredAt });
+
+    // In a room now, and the leave is free here too: the one move it has
+    // made is still its only one...
+    expect((await beatRoom(machine, null)).roomAccepted).toBe(true);
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: 1, roomWindowStartedAt: enteredAt });
+
+    // ... so the next entry is the SECOND move of the window the first entry
+    // opened — not the third of one the leave did.
+    expect((await beatRoom(machine, ROOM_2)).roomAccepted).toBe(true);
+    expect(await row()).toMatchObject({ roomId: ROOM_2, roomMoves: 2, roomWindowStartedAt: enteredAt });
+  });
+
+  it("an hour on, a leave opens no new window either — the entry after it does", async () => {
+    const { machine, row } = await boundMachine("hb-leave-closed");
+    expect((await beatRoom(machine, ROOM)).roomAccepted).toBe(true);
+    const openedAt = rig.nowMs;
+
+    // An hour later that window has closed. The leave is free — and is not
+    // the first move of a next one.
+    rig.advance(ROOM_MOVES_WINDOW_MS);
+    expect((await beatRoom(machine, null)).roomAccepted).toBe(true);
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: 1, roomWindowStartedAt: openedAt });
+
+    // The entry that follows is: the window opens at ITS time, with it as
+    // the first move.
+    rig.advance(60_000);
+    expect((await beatRoom(machine, ROOM_2)).roomAccepted).toBe(true);
+    expect(await row()).toMatchObject({ roomId: ROOM_2, roomMoves: 1, roomWindowStartedAt: rig.nowMs });
+  });
+
+  it("null while already in no room is a repeat: accepted, and nothing counted — over the limit too, where an id would count as a refused try", async () => {
+    const { machine, row } = await boundMachine("hb-leave-repeat");
+    // Never in a room: accepted, and no move.
+    expect((await beatRoom(machine, null)).roomAccepted).toBe(true);
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: 0, roomWindowStartedAt: null });
+
+    // Over the limit, and in no room: the allowance spent on moves, the
+    // leave free.
+    const asked = (i: number) => (i % 2 === 0 ? ROOM : ROOM_2);
+    for (let i = 0; i < ROOM_MOVES_PER_HOUR; i++) {
+      expect((await beatRoom(machine, asked(i))).roomAccepted, `move ${i + 1}`).toBe(true);
+    }
+    const openedAt = rig.nowMs;
+    rig.advance(60_000);
+    expect((await beatRoom(machine, null)).roomAccepted).toBe(true);
+    const left = await row();
+    expect(left).toMatchObject({ roomId: null, roomMoves: ROOM_MOVES_PER_HOUR, roomWindowStartedAt: openedAt });
+
+    // Asking again to stay in no room costs nothing...
+    expect((await beatRoom(machine, null)).roomAccepted).toBe(true);
+    expect(await row()).toMatchObject({
+      roomId: null,
+      roomMoves: left.roomMoves,
+      roomWindowStartedAt: left.roomWindowStartedAt,
+      lastSeenAt: rig.nowMs,
+    });
+
+    // ... while naming a room is still a refused try that counts.
+    expect((await beatRoom(machine, ROOM)).roomAccepted).toBe(false);
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: left.roomMoves + 1, roomWindowStartedAt: left.roomWindowStartedAt });
   });
 
   it("the window is fixed and an hour long: a move is taken again exactly when it has closed, and the count starts over", async () => {

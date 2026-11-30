@@ -3083,7 +3083,14 @@ export class PgStore implements TrackerStore {
     // Leaving is free (0014): a present null ($10, the same
     // `roomId === null` test the MemoryStore makes) is always taken, and it
     // is the FIRST arm of each CASE, so that it never reaches the move logic
-    // below — no window opens and nothing is counted. A leave tells the
+    // below — no window opens and nothing is counted.
+    //
+    // Every `$6` that stands for a value is cast to varchar: with a bare
+    // parameter as the FIRST result of a CASE, PostgreSQL deduces the CASE's
+    // type from it and then refuses the same parameter elsewhere
+    // ("inconsistent types deduced for parameter $6" — met in CI on
+    // 2026-11-30, where alone the Postgres suite runs). The cast fixes the
+    // type at every use, whatever the arm order. A leave tells the
     // caller nothing about which rooms exist, and a refused one would keep
     // the machine inside a room its user believes they left.
     //
@@ -3102,12 +3109,12 @@ export class PgStore implements TrackerStore {
          last_seen_at = $2,
          signaling_device_id = CASE WHEN $5 THEN $3 ELSE signaling_device_id END,
          room_id = CASE
-           WHEN $10 THEN $6
+           WHEN $10 THEN $6::varchar
            WHEN NOT $7 THEN room_id
            WHEN room_id IS NOT DISTINCT FROM $6 THEN room_id
            WHEN room_window_started_at IS NULL
-             OR room_window_started_at <= $2::timestamptz - make_interval(secs => $8::double precision / 1000) THEN $6
-           WHEN room_moves < $9 THEN $6
+             OR room_window_started_at <= $2::timestamptz - make_interval(secs => $8::double precision / 1000) THEN $6::varchar
+           WHEN room_moves < $9 THEN $6::varchar
            ELSE room_id END,
          room_window_started_at = CASE
            WHEN $10 THEN room_window_started_at

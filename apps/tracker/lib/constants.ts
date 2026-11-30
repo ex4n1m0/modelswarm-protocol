@@ -40,6 +40,18 @@ export const ACCOUNT_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
  *  while the user name is the one thing a guesser must name. */
 export const LOGIN_FAILURES_PER_NAME_PER_MINUTE = 5;
 
+/** Room moves (ADR-046, migration 0014): a machine changes its room at most
+ *  ROOM_MOVES_PER_HOUR times per ROOM_MOVES_WINDOW_MS. A room id can be
+ *  computed only by a machine of the account, so moving into a candidate's
+ *  room and reading the machine directory is the one way left to find out
+ *  which rooms exist — each try costs one heartbeat, and this bounds it.
+ *  The window is FIXED: it opens at the machine's first move after the last
+ *  one closed and lasts the whole span, used or not. A refused move still
+ *  counts; a heartbeat that repeats the stored room, or names no room,
+ *  costs nothing. Not refilled by a new sign-in. */
+export const ROOM_MOVES_PER_HOUR = 10;
+export const ROOM_MOVES_WINDOW_MS = 60 * 60 * 1000;
+
 /** Device enrollment code lifetime. */
 export const DEVICE_CODE_TTL_MS = 15 * 60 * 1000;
 

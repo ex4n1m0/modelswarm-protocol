@@ -2,25 +2,31 @@
 // POST /api/v1/account/machines/{installationId}/heartbeat — bind-then-beat
 // happy path with lastSeenAt surfacing in the machines list, envelope/path
 // id mismatch, the unbound and revoked 404s, session expiry via the guard,
-// and the frozen exactly-{} body. Same rig as tests/account.test.ts: real
-// route handlers with Request objects against MemoryStore via makeRig.
+// and the frozen exactly-{} body — and the bound on room moves (migration
+// 0014): ten an hour, refused beyond, told by `roomAccepted`. Same rig as
+// tests/account.test.ts: real route handlers with Request objects against
+// MemoryStore via makeRig.
 
 import { beforeEach, describe, expect, it } from "vitest";
 import * as signupRoute from "@/app/api/v1/account/signup/route";
 import * as machinesRoute from "@/app/api/v1/account/machines/route";
+import * as directoryRoute from "@/app/api/v1/account/directory/route";
 import * as approveRoute from "@/app/api/v1/account/devices/approve/route";
 import * as revokeRoute from "@/app/api/v1/account/machines/[installationId]/revoke/route";
 import * as machineHeartbeatRoute from "@/app/api/v1/account/machines/[installationId]/heartbeat/route";
 import * as deviceStart from "@/app/api/v1/auth/device/start/route";
 import * as deviceComplete from "@/app/api/v1/auth/device/complete/route";
 import * as claimConfirmRoute from "@/app/api/v1/auth/device/claim-confirm/route";
-import { SESSION_TTL_MS } from "@/lib/constants";
+import { ACCOUNT_SESSION_TTL_MS, ROOM_MOVES_PER_HOUR, ROOM_MOVES_WINDOW_MS, SESSION_TTL_MS } from "@/lib/constants";
 import type { KeyPair } from "@/lib/crypto";
+import type { AccountMachineRecord } from "@/lib/store";
 import { keyPairIds, makeKeypair, makeRig, signedRequest } from "./helpers";
 
 /** A room id: what the app derives from the room word (32 lowercase hex).
  *  The tracker stores it as given and never sees the word. */
 const ROOM = "0123456789abcdef0123456789abcdef";
+/** A second one: a heartbeat that names it after ROOM is a move. */
+const ROOM_2 = "c3".repeat(16);
 
 let rig: ReturnType<typeof makeRig>;
 let ipCounter = 1;
@@ -286,5 +292,227 @@ describe("machine heartbeat", () => {
       expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
     }
     expect(await row()).toMatchObject({ roomId: ROOM, signalingDeviceId: null, label: "Den PC" });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Room moves (migration 0014). A room id can be computed only by a machine
+// of the account, so a machine that is still in the account could otherwise
+// find out which rooms exist by trying words one by one — move in, read the
+// directory. Every heartbeat below is signed and goes through the route.
+
+interface HeartbeatReply {
+  seenAt: string;
+  sessionExpiresAt: string;
+  roomAccepted?: boolean;
+}
+
+/** A machine bound to a fresh account, and its row through the store. */
+async function boundMachine(userName: string): Promise<{ machine: Enrolled; row: () => Promise<AccountMachineRecord> }> {
+  const acct = await createAccount(userName);
+  const machine = await enrollMachine();
+  await bind(acct.token, machine);
+  return { machine, row: async () => (await rig.store.listAccountMachines(acct.userId))[0]! };
+}
+
+/** One heartbeat carrying `roomId` (null = leave); asserts 200, hands back the reply. */
+async function beatRoom(m: Enrolled, roomId: string | null): Promise<HeartbeatReply> {
+  const res = await beat(m, m.installationId, JSON.stringify({ roomId }));
+  expect(res.status).toBe(200);
+  return (await res.json()) as HeartbeatReply;
+}
+
+/** The rooms of the caller's machine directory — itself included, so its own
+ *  row shows the room the list is scoped by. */
+async function directoryRooms(m: Enrolled): Promise<string[]> {
+  const res = await directoryRoute.GET(
+    signedRequest(m.keys, m.installationId, m.session, "/api/v1/account/directory", undefined, rig.ctx.now),
+  );
+  expect(res.status).toBe(200);
+  const body = (await res.json()) as { machines: Array<{ roomId: string | null }> };
+  return body.machines.map((entry) => entry.roomId as string);
+}
+
+describe("room moves (0014)", () => {
+  it("ten moves in the window are taken; the eleventh is not — the room stays, the heartbeat still counts", async () => {
+    const { machine, row } = await boundMachine("hb-moves");
+    // Alternating two rooms: every heartbeat is a move.
+    const asked = (i: number) => (i % 2 === 0 ? ROOM : ROOM_2);
+    for (let i = 0; i < ROOM_MOVES_PER_HOUR; i++) {
+      expect((await beatRoom(machine, asked(i))).roomAccepted, `move ${i + 1}`).toBe(true);
+      expect((await row()).roomId).toBe(asked(i));
+    }
+    const tenth = asked(ROOM_MOVES_PER_HOUR - 1);
+    const openedAt = rig.nowMs;
+    expect(await row()).toMatchObject({ roomMoves: ROOM_MOVES_PER_HOUR, roomWindowStartedAt: openedAt });
+
+    // Over the limit. The move is refused — but only the move.
+    rig.advance(60_000);
+    const refused = await beatRoom(machine, asked(ROOM_MOVES_PER_HOUR));
+    expect(refused.roomAccepted).toBe(false);
+    // A fresh touch...
+    expect(refused.seenAt).toBe(new Date(rig.nowMs).toISOString());
+    expect(await row()).toMatchObject({
+      roomId: tenth,
+      roomMoves: ROOM_MOVES_PER_HOUR + 1, // the refused one still counts
+      roomWindowStartedAt: openedAt,
+      lastSeenAt: rig.nowMs,
+    });
+    // ... the directory still scoped to the tenth room...
+    expect(await directoryRooms(machine)).toEqual([tenth]);
+    // ... and the session extended as for any accepted heartbeat.
+    expect((await rig.store.getSession(machine.session))?.expiresAt).toBe(rig.nowMs + ACCOUNT_SESSION_TTL_MS);
+  });
+
+  it("repeating the SAME room never uses up the allowance: thirty heartbeats in one room leave all ten moves", async () => {
+    const { machine, row } = await boundMachine("hb-repeats");
+    const inRoom = async (count: number) => {
+      for (let i = 0; i < count; i++) {
+        expect((await beatRoom(machine, ROOM)).roomAccepted, `heartbeat ${i + 1}`).toBe(true);
+      }
+    };
+    // Into the room: the join is a move, and the only one of the thirty.
+    await inRoom(30);
+    const openedAt = rig.nowMs;
+    expect(await row()).toMatchObject({ roomId: ROOM, roomMoves: 1, roomWindowStartedAt: openedAt });
+
+    // An hour later that window has closed — and no repeat opened another.
+    rig.advance(ROOM_MOVES_WINDOW_MS);
+    await inRoom(30);
+    expect(await row()).toMatchObject({ roomId: ROOM, roomMoves: 1, roomWindowStartedAt: openedAt });
+
+    // So the ten moves that follow are all taken, the first opening a new window...
+    rig.advance(60_000); // a fresh per-installation rate window
+    for (let i = 0; i < ROOM_MOVES_PER_HOUR; i++) {
+      expect((await beatRoom(machine, i % 2 === 0 ? ROOM_2 : ROOM)).roomAccepted, `move ${i + 1}`).toBe(true);
+    }
+    expect(await row()).toMatchObject({ roomId: ROOM, roomMoves: ROOM_MOVES_PER_HOUR, roomWindowStartedAt: rig.nowMs });
+    // ... and the eleventh is over the limit.
+    expect((await beatRoom(machine, ROOM_2)).roomAccepted).toBe(false);
+    expect(await row()).toMatchObject({ roomId: ROOM, roomMoves: ROOM_MOVES_PER_HOUR + 1 });
+  });
+
+  it("leaving the room is a move like any other: it costs one of the ten, and it can be the move that is refused", async () => {
+    const { machine, row } = await boundMachine("hb-leave");
+    // A join is a move, and so is the leave after it: two of the ten used.
+    const openedAt = rig.nowMs;
+    expect((await beatRoom(machine, ROOM)).roomAccepted).toBe(true);
+    expect((await beatRoom(machine, null)).roomAccepted).toBe(true);
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: 2, roomWindowStartedAt: openedAt });
+    expect(await directoryRooms(machine)).toEqual([]);
+
+    // In no room already, asking to leave again is not a move: accepted, and free.
+    expect((await beatRoom(machine, null)).roomAccepted).toBe(true);
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: 2 });
+
+    // The rest of the allowance, spent moving between rooms — so the machine ends in one.
+    let moves = 2;
+    while (moves < ROOM_MOVES_PER_HOUR) {
+      expect((await beatRoom(machine, moves % 2 === 0 ? ROOM : ROOM_2)).roomAccepted).toBe(true);
+      moves += 1;
+    }
+    const lastRoom = moves % 2 === 1 ? ROOM : ROOM_2;
+    expect(await row()).toMatchObject({ roomId: lastRoom, roomMoves: ROOM_MOVES_PER_HOUR, roomWindowStartedAt: openedAt });
+
+    // Out of moves: leaving is refused like any other — the machine stays.
+    expect((await beatRoom(machine, null)).roomAccepted).toBe(false);
+    expect(await row()).toMatchObject({ roomId: lastRoom, roomMoves: ROOM_MOVES_PER_HOUR + 1, roomWindowStartedAt: openedAt });
+    expect(await directoryRooms(machine)).toEqual([lastRoom]);
+  });
+
+  it("the window is fixed and an hour long: a move is taken again exactly when it has closed, and the count starts over", async () => {
+    const { machine, row } = await boundMachine("hb-window");
+    // Always the other room: every heartbeat is a move.
+    const move = async () => beatRoom(machine, (await row()).roomId === ROOM ? ROOM_2 : ROOM);
+    for (let i = 0; i < ROOM_MOVES_PER_HOUR; i++) {
+      expect((await move()).roomAccepted, `move ${i + 1}`).toBe(true);
+    }
+    const openedAt = rig.nowMs;
+    const tenth = (await row()).roomId;
+    expect((await move()).roomAccepted).toBe(false);
+
+    // One millisecond short of the hour the window is still open.
+    rig.advance(ROOM_MOVES_WINDOW_MS - 1);
+    expect((await move()).roomAccepted).toBe(false);
+    expect(await row()).toMatchObject({ roomId: tenth, roomMoves: ROOM_MOVES_PER_HOUR + 2, roomWindowStartedAt: openedAt });
+
+    // At the hour it has closed: the move is taken, opens the next window and is its first.
+    rig.advance(1);
+    expect((await move()).roomAccepted).toBe(true);
+    expect(await row()).toMatchObject({ roomMoves: 1, roomWindowStartedAt: rig.nowMs });
+
+    // With the whole allowance back: ten taken, the eleventh refused again.
+    for (let i = 1; i < ROOM_MOVES_PER_HOUR; i++) {
+      expect((await move()).roomAccepted, `move ${i + 1}`).toBe(true);
+    }
+    expect((await move()).roomAccepted).toBe(false);
+    expect(await row()).toMatchObject({ roomMoves: ROOM_MOVES_PER_HOUR + 1, roomWindowStartedAt: rig.nowMs });
+  });
+
+  it("a heartbeat without roomId gets no roomAccepted, and moves nothing", async () => {
+    const { machine, row } = await boundMachine("hb-no-room-id");
+    const bare = await beat(machine);
+    expect(bare.status).toBe(200);
+    expect(await bare.json()).toEqual({
+      seenAt: new Date(rig.nowMs).toISOString(),
+      sessionExpiresAt: new Date(rig.nowMs + ACCOUNT_SESSION_TTL_MS).toISOString(),
+    });
+    // Other contact fields without a roomId neither.
+    const named = await beat(machine, machine.installationId, JSON.stringify({ displayName: "Den PC", signalingDeviceId: null }));
+    expect(named.status).toBe(200);
+    expect(await named.json()).not.toHaveProperty("roomAccepted");
+
+    // A bare heartbeat after a move: liveness only — the room, the window and the count stay.
+    expect((await beatRoom(machine, ROOM)).roomAccepted).toBe(true);
+    const afterMove = await row();
+    rig.advance(60_000);
+    expect((await beat(machine)).status).toBe(200);
+    expect(await row()).toMatchObject({
+      roomId: ROOM,
+      roomMoves: afterMove.roomMoves,
+      roomWindowStartedAt: afterMove.roomWindowStartedAt,
+      lastSeenAt: rig.nowMs,
+    });
+  });
+
+  it("accountMachineRoom: undefined without an active binding, null for a machine in no room, the room otherwise", async () => {
+    const acct = await createAccount("hb-room-read");
+    const machine = await enrollMachine();
+    // Enrolled (it holds a session), never bound.
+    expect(await rig.store.accountMachineRoom(machine.installationId)).toBeUndefined();
+
+    // Bound, but it never reported a room.
+    await bind(acct.token, machine);
+    expect(await rig.store.accountMachineRoom(machine.installationId)).toBeNull();
+
+    await beatRoom(machine, ROOM);
+    expect(await rig.store.accountMachineRoom(machine.installationId)).toBe(ROOM);
+    await beatRoom(machine, null);
+    expect(await rig.store.accountMachineRoom(machine.installationId)).toBeNull();
+
+    // Revoked: no active row — the same undefined as for a machine nobody ever bound.
+    await rig.store.revokeAccountMachine(acct.userId, machine.installationId);
+    expect(await rig.store.accountMachineRoom(machine.installationId)).toBeUndefined();
+    expect(await rig.store.accountMachineRoom("never-bound")).toBeUndefined();
+  });
+
+  it("a machine that is bound again starts in no room but keeps its used-up allowance", async () => {
+    const { machine, row } = await boundMachine("hb-rebind");
+    const acct = { userId: (await row()).userId };
+    for (let i = 0; i < ROOM_MOVES_PER_HOUR; i++) {
+      await beatRoom(machine, i % 2 === 0 ? ROOM : ROOM_2);
+    }
+    const usedUp = await row();
+    expect(usedUp.roomMoves).toBe(ROOM_MOVES_PER_HOUR);
+
+    // The re-bind clears the room (a binding starts in no room) — and nothing else.
+    expect(
+      await rig.store.bindMachineToAccount({ userId: acct.userId, installationId: machine.installationId, label: "Again", now: rig.ctx.now() }),
+    ).toBe("created");
+    expect(await row()).toMatchObject({ status: "active", label: "Again", roomId: null, roomMoves: usedUp.roomMoves, roomWindowStartedAt: usedUp.roomWindowStartedAt });
+
+    // So the machine that signed in again can move no more than before.
+    expect((await beatRoom(machine, ROOM)).roomAccepted).toBe(false);
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: ROOM_MOVES_PER_HOUR + 1 });
   });
 });

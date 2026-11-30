@@ -14,6 +14,17 @@
 // ADR-046: an accepted heartbeat also moves the caller's session expiry
 // ACCOUNT_SESSION_TTL_MS ahead (a signed-in account machine stays signed in)
 // and returns that expiry, so the client can refresh the copy it keeps.
+//
+// A room CHANGE is bounded (migration 0014): a machine may move at most
+// ROOM_MOVES_PER_HOUR times per fixed ROOM_MOVES_WINDOW_MS window, because
+// a room id can be computed only by a machine of the account and "move in,
+// read the directory" is otherwise a way to try room words one by one. A
+// move over the limit is NOT taken — the row keeps its room — but the
+// heartbeat is otherwise an ordinary one: 200, last_seen_at touched, the
+// session extended. A body that carried roomId is answered with
+// roomAccepted: whether the stored room is now the one it asked for (a
+// repeat of the stored room counts as accepted; a refused move as false). A
+// body without roomId gets no such field — nothing was asked.
 
 import { ACCOUNT_SESSION_TTL_MS } from "@/lib/constants";
 import { jsonErrorFor, jsonOk } from "@/lib/errors";
@@ -44,5 +55,14 @@ export async function POST(
   }
   const sessionExpiresAt = now + ACCOUNT_SESSION_TTL_MS;
   await guarded.ctx.store.extendSession(guarded.sessionToken, now, sessionExpiresAt);
-  return jsonOk({ seenAt: new Date(now).toISOString(), sessionExpiresAt: new Date(sessionExpiresAt).toISOString() });
+  // Only a body that named a room is told whether it got it: the stored room
+  // of the active row, read back after the update (0014). A refused move
+  // answers false; the heartbeat itself succeeded all the same.
+  const asked = guarded.body.roomId;
+  const roomAccepted = asked === undefined ? undefined : (await guarded.ctx.store.accountMachineRoom(installationId)) === asked;
+  return jsonOk({
+    seenAt: new Date(now).toISOString(),
+    sessionExpiresAt: new Date(sessionExpiresAt).toISOString(),
+    ...(roomAccepted === undefined ? {} : { roomAccepted }),
+  });
 }

@@ -11,7 +11,7 @@ import * as deviceLogin from "@/app/api/v1/auth/device/login/route";
 import * as deviceLogout from "@/app/api/v1/auth/device/logout/route";
 import * as machineHeartbeatRoute from "@/app/api/v1/account/machines/[installationId]/heartbeat/route";
 import * as registerRoute from "@/app/api/v1/peers/register/route";
-import { ACCOUNT_SESSION_TTL_MS } from "@/lib/constants";
+import { ACCOUNT_SESSION_TTL_MS, ROOM_MOVES_PER_HOUR, ROOM_MOVES_WINDOW_MS } from "@/lib/constants";
 import { initTrackerContext } from "@/lib/context";
 import { hashPassword } from "@/lib/passwords";
 import { PgStore } from "@/lib/store";
@@ -294,5 +294,89 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
     expect(await store.endAccountDevices(userId, nowMs)).toEqual([]);
     expect((await store.listAccountMachines(userId))[0]?.status).toBe("revoked");
     expect((await store.getSession(login.token))!.expiresAt).toBe(nowMs);
+  });
+
+  it("room moves (migration 0014) on Postgres: ten moves a window are taken, the eleventh is refused, and repeating a room is free", async () => {
+    // The UPDATE computes room, window and count from the old row in one
+    // statement — the MemoryStore suite cannot catch a SQL-level slip, so
+    // the core of tests/account-heartbeat.test.ts runs here through the route.
+    // 8 + 10 = 18 characters: a user name is at most 32.
+    const userName = `pg-room-${randomBytes(5).toString("hex")}`;
+    const password = "correct-horse-battery";
+    const userId = randomBytes(16).toString("hex");
+    await store.createAccountUser({ userId, userName, passwordHash: await hashPassword(password), displayName: "Pg Room", createdAt: nowMs });
+
+    const keys = makeKeypair();
+    const ids = keyPairIds(keys);
+    const ip = "198.51.100.46";
+    const startRes = await deviceStart.POST(
+      new Request("http://tracker.local/api/v1/auth/device/start", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": ip },
+        body: JSON.stringify({ installationId: ids.installationId, pubKey: ids.pubKeyB58 }),
+      }),
+    );
+    expect(startRes.status).toBe(200);
+    const loginRes = await deviceLogin.POST(
+      signedRequest(keys, ids.installationId, "", "/api/v1/auth/device/login", JSON.stringify({ userName, password }), () => nowMs, { ip }),
+    );
+    expect(loginRes.status).toBe(200);
+    const login = (await loginRes.json()) as { token: string };
+    nowMs += 60_000; // a fresh per-installation rate window
+
+    const roomBeat = async (roomId: string | null) => {
+      const res = await machineHeartbeatRoute.POST(
+        signedRequest(
+          keys,
+          ids.installationId,
+          login.token,
+          `/api/v1/account/machines/${ids.installationId}/heartbeat`,
+          JSON.stringify({ roomId }),
+          () => nowMs,
+          { ip },
+        ),
+        { params: Promise.resolve({ installationId: ids.installationId }) },
+      );
+      expect(res.status).toBe(200);
+      return ((await res.json()) as { roomAccepted: boolean }).roomAccepted;
+    };
+    const row = async () => (await store.listAccountMachines(userId))[0];
+    const ROOM_2 = "c3".repeat(16);
+
+    // Bound, never in a room: the read answers null — undefined for no active row.
+    expect(await store.accountMachineRoom(ids.installationId)).toBeNull();
+    expect(await store.accountMachineRoom(randomBytes(16).toString("hex"))).toBeUndefined();
+    expect(await row()).toMatchObject({ roomId: null, roomMoves: 0, roomWindowStartedAt: null });
+
+    // (a) Alternating two rooms — every heartbeat a move. Ten are taken, and
+    // the eleventh is refused: the room stays, the count still moves.
+    const asked = (i: number) => (i % 2 === 0 ? ROOM : ROOM_2);
+    for (let i = 0; i < ROOM_MOVES_PER_HOUR; i++) {
+      expect(await roomBeat(asked(i)), `move ${i + 1}`).toBe(true);
+      expect((await row())?.roomId).toBe(asked(i));
+    }
+    const openedAt = nowMs;
+    const tenth = asked(ROOM_MOVES_PER_HOUR - 1);
+    expect(await row()).toMatchObject({ roomMoves: ROOM_MOVES_PER_HOUR, roomWindowStartedAt: openedAt });
+    nowMs += 60_000;
+    expect(await roomBeat(asked(ROOM_MOVES_PER_HOUR))).toBe(false);
+    expect(await row()).toMatchObject({ roomId: tenth, roomMoves: ROOM_MOVES_PER_HOUR + 1, roomWindowStartedAt: openedAt, lastSeenAt: nowMs });
+    expect(await store.accountMachineRoom(ids.installationId)).toBe(tenth);
+
+    // (b) Repeating the stored room is free — also once the window has
+    // closed, where no repeat opens the next one. The ten moves that follow
+    // are all taken, the first opening the new window; the eleventh is refused.
+    nowMs += ROOM_MOVES_WINDOW_MS;
+    for (let i = 0; i < 30; i++) {
+      expect(await roomBeat(tenth), `repeat ${i + 1}`).toBe(true);
+    }
+    expect(await row()).toMatchObject({ roomId: tenth, roomMoves: ROOM_MOVES_PER_HOUR + 1, roomWindowStartedAt: openedAt });
+    nowMs += 60_000; // a fresh per-installation rate window
+    for (let i = 0; i < ROOM_MOVES_PER_HOUR; i++) {
+      expect(await roomBeat(asked(i)), `move ${i + 1}`).toBe(true);
+    }
+    expect(await row()).toMatchObject({ roomId: asked(ROOM_MOVES_PER_HOUR - 1), roomMoves: ROOM_MOVES_PER_HOUR, roomWindowStartedAt: nowMs });
+    expect(await roomBeat(asked(ROOM_MOVES_PER_HOUR))).toBe(false);
+    expect(await row()).toMatchObject({ roomMoves: ROOM_MOVES_PER_HOUR + 1, roomWindowStartedAt: nowMs });
   });
 });

@@ -22,6 +22,8 @@ import {
   EXPIRED_ROW_GRACE_MS,
   OBSERVATION_MAX_PER_PEER,
   OBSERVATION_TTL_MS,
+  ROOM_MOVES_PER_HOUR,
+  ROOM_MOVES_WINDOW_MS,
 } from "@/lib/constants";
 
 // Bounded rendezvous mailboxes (store-invariant extension 2026-10-08):
@@ -276,7 +278,12 @@ export type AccountMachineStatus = "active" | "revoked";
  *  from the room word, never the word itself — and the machine directory is
  *  scoped to it; null while the machine is in no room. Only the heartbeat
  *  writes it, and every binding starts at null — a re-bind of an existing
- *  row too. label is null until the owner names the machine
+ *  row too. roomMoves and roomWindowStartedAt (migration 0014) bound how often
+ *  the room may CHANGE: the moves of the current window, refused ones
+ *  included (at most ROOM_MOVES_PER_HOUR are taken), and when that window
+ *  opened — null until the first move. Unlike the room they outlive a
+ *  re-bind: a machine that signs in again does not refill its allowance.
+ *  label is null until the owner names the machine
  *  or a heartbeat auto-populates it from the display name (only while NULL
  *  — renames win). */
 export interface AccountMachineRecord {
@@ -289,6 +296,8 @@ export interface AccountMachineRecord {
   lastSeenAt: number | null;
   signalingDeviceId: string | null;
   roomId: string | null;
+  roomMoves: number;
+  roomWindowStartedAt: number | null;
 }
 
 export interface TrackerStore {
@@ -551,20 +560,29 @@ export interface TrackerStore {
    *  status='active' path here. False when unknown or not owned. */
   revokeAccountMachine(userId: string, installationId: string): Promise<boolean>;
   setAccountMachineLabel(userId: string, installationId: string, label: string): Promise<boolean>;
-  /** Machine heartbeat contact (migrations 0009 + 0011 + 0013): stamp
+  /** Machine heartbeat contact (migrations 0009 + 0011 + 0013 + 0014): stamp
    *  lastSeenAt, set-or-clear signalingDeviceId (present means set — null
    *  clears, so a sharing-off machine drops out of the controllable
    *  directory; absent keeps the stored mapping for bare liveness payloads),
    *  set-or-clear roomId under the same rule (null = the machine left its
-   *  room), and auto-populate a NULL label from the display name (renames
-   *  win). True iff an active row was touched — no active binding (never
-   *  bound, or revoked) is false, which the heartbeat route maps to 404
-   *  unknown_machine. */
+   *  room) — except that a CHANGE of room is taken only while the row has
+   *  moves left in its window (ROOM_MOVES_PER_HOUR per ROOM_MOVES_WINDOW_MS,
+   *  a fixed window opened by the row's first move; leaving is a move,
+   *  repeating the stored room is not; a refused move keeps the stored room
+   *  and still counts) — and auto-populate a NULL label from the display
+   *  name (renames win). True iff an active row was touched — no active
+   *  binding (never bound, or revoked) is false, which the heartbeat route
+   *  maps to 404 unknown_machine. */
   updateMachineContact(
     installationId: string,
     contact: { signalingDeviceId?: string | null; roomId?: string | null; displayName?: string },
     now: number,
   ): Promise<boolean>;
+  /** The room of the installation's ACTIVE row (0014) — what
+   *  updateMachineContact left stored, for the heartbeat route to compare
+   *  with the room its payload asked for. null = in no room; undefined = no
+   *  active binding. */
+  accountMachineRoom(installationId: string): Promise<string | null | undefined>;
   /** Device pairing-code lookup for the dashboard approve flow (newest
    *  matching row, mirroring approveDeviceByUserCode's update set). */
   getDeviceAuthByUserCode(userCode: string): Promise<DeviceAuthRecord | null>;
@@ -1496,7 +1514,8 @@ export class MemoryStore implements TrackerStore {
       // Liveness, the signaling mapping and the room are per-binding: a
       // re-activated row has not been seen under it and carries no connect
       // mapping and no room until the machine heartbeats them (mirrors the
-      // Pg upsert's NULL resets).
+      // Pg upsert's NULL resets). The room-move allowance (0014) is not:
+      // roomMoves and roomWindowStartedAt stay where they are.
       existing.lastSeenAt = null;
       existing.signalingDeviceId = null;
       existing.roomId = null;
@@ -1511,6 +1530,8 @@ export class MemoryStore implements TrackerStore {
         lastSeenAt: null,
         signalingDeviceId: null,
         roomId: null,
+        roomMoves: 0,
+        roomWindowStartedAt: null,
       });
     }
     return "created";
@@ -1556,7 +1577,23 @@ export class MemoryStore implements TrackerStore {
       if (rec.installationId === installationId && rec.status === "active") {
         rec.lastSeenAt = now;
         if (contact.signalingDeviceId !== undefined) rec.signalingDeviceId = contact.signalingDeviceId;
-        if (contact.roomId !== undefined) rec.roomId = contact.roomId;
+        if (contact.roomId !== undefined && contact.roomId !== rec.roomId) {
+          // A move (0014): a present room that differs from the stored one
+          // — leaving is one, repeating the stored room is not. Taken while
+          // the window has moves left; the same three cases as PgStore's
+          // UPDATE. A refused move leaves the room and still counts: a try
+          // is a try.
+          if (rec.roomWindowStartedAt === null || now - rec.roomWindowStartedAt >= ROOM_MOVES_WINDOW_MS) {
+            rec.roomWindowStartedAt = now;
+            rec.roomMoves = 1;
+            rec.roomId = contact.roomId;
+          } else if (rec.roomMoves < ROOM_MOVES_PER_HOUR) {
+            rec.roomMoves += 1;
+            rec.roomId = contact.roomId;
+          } else {
+            rec.roomMoves += 1;
+          }
+        }
         // Auto-populate only while unnamed: an owner rename (or an earlier
         // displayName) always wins over the machine's self-report.
         if (rec.label === null && contact.displayName !== undefined) rec.label = contact.displayName;
@@ -1564,6 +1601,13 @@ export class MemoryStore implements TrackerStore {
       }
     }
     return touched;
+  }
+
+  async accountMachineRoom(installationId: string): Promise<string | null | undefined> {
+    for (const rec of this.accountMachines.values()) {
+      if (rec.installationId === installationId && rec.status === "active") return rec.roomId;
+    }
+    return undefined;
   }
 }
 
@@ -2901,7 +2945,8 @@ export class PgStore implements TrackerStore {
 
   async listAccountMachines(userId: string): Promise<AccountMachineRecord[]> {
     const rows = await this.query(
-      `SELECT user_id, installation_id, label, status, added_at, approved_at, last_seen_at, signaling_device_id, room_id
+      `SELECT user_id, installation_id, label, status, added_at, approved_at, last_seen_at, signaling_device_id, room_id,
+              room_moves, room_window_started_at
        FROM account_machines WHERE user_id = $1
        ORDER BY added_at DESC, installation_id ASC`,
       [userId],
@@ -2916,7 +2961,18 @@ export class PgStore implements TrackerStore {
       lastSeenAt: row.last_seen_at === null ? null : (row.last_seen_at as Date).getTime(),
       signalingDeviceId: (row.signaling_device_id as string | null) ?? null,
       roomId: (row.room_id as string | null) ?? null,
+      roomMoves: row.room_moves as number,
+      roomWindowStartedAt: row.room_window_started_at === null ? null : (row.room_window_started_at as Date).getTime(),
     }));
+  }
+
+  async accountMachineRoom(installationId: string): Promise<string | null | undefined> {
+    const rows = await this.query(
+      `SELECT room_id FROM account_machines WHERE installation_id = $1 AND status = 'active'`,
+      [installationId],
+    );
+    const row = rows[0] as { room_id: string | null } | undefined;
+    return row ? row.room_id : undefined;
   }
 
   async getActiveAccountForInstallation(installationId: string): Promise<{ userId: string } | null> {
@@ -2935,7 +2991,10 @@ export class PgStore implements TrackerStore {
     now: number;
   }): Promise<"created" | "already_bound"> {
     // Pre-check mirrors the partial unique index's rule; the index itself is
-    // the race-time backstop (its 23505 maps to already_bound below).
+    // the race-time backstop (its 23505 maps to already_bound below). The
+    // upsert resets the room (a binding starts in no room) and deliberately
+    // not room_moves / room_window_started_at: a machine that signs in again must
+    // not refill its room-move allowance (0014).
     const active = await this.getActiveAccountForInstallation(rec.installationId);
     if (active && active.userId !== rec.userId) return "already_bound";
     const at = PgStore.iso(rec.now);
@@ -3007,11 +3066,37 @@ export class PgStore implements TrackerStore {
     // controllable, a machine that left its room reports a null roomId);
     // ABSENT keeps the stored one (bare liveness payloads). Label
     // auto-populates only while NULL — owner renames always win.
+    //
+    // A CHANGE of room is a move (0014), taken only while the row has moves
+    // left in its window; a refused one keeps the room and still counts.
+    // Postgres evaluates every SET expression against the OLD row, so the
+    // three CASEs each re-derive the same verdict from room_id,
+    // room_window_started_at and room_moves as they were — one statement, no
+    // read-modify-write a concurrent heartbeat could slip between. The
+    // window is fixed and an hour long: the first move after one has closed
+    // opens the next and is its first. IS NOT DISTINCT FROM makes "asked
+    // null while in no room" a repeat, not a move.
     const rows = await this.query(
       `UPDATE account_machines SET
          last_seen_at = $2,
          signaling_device_id = CASE WHEN $5 THEN $3 ELSE signaling_device_id END,
-         room_id = CASE WHEN $7 THEN $6 ELSE room_id END,
+         room_id = CASE
+           WHEN NOT $7 THEN room_id
+           WHEN room_id IS NOT DISTINCT FROM $6 THEN room_id
+           WHEN room_window_started_at IS NULL
+             OR room_window_started_at <= $2::timestamptz - make_interval(secs => $8::double precision / 1000) THEN $6
+           WHEN room_moves < $9 THEN $6
+           ELSE room_id END,
+         room_window_started_at = CASE
+           WHEN NOT $7 OR room_id IS NOT DISTINCT FROM $6 THEN room_window_started_at
+           WHEN room_window_started_at IS NULL
+             OR room_window_started_at <= $2::timestamptz - make_interval(secs => $8::double precision / 1000) THEN $2::timestamptz
+           ELSE room_window_started_at END,
+         room_moves = CASE
+           WHEN NOT $7 OR room_id IS NOT DISTINCT FROM $6 THEN room_moves
+           WHEN room_window_started_at IS NULL
+             OR room_window_started_at <= $2::timestamptz - make_interval(secs => $8::double precision / 1000) THEN 1
+           ELSE room_moves + 1 END,
          label = COALESCE(label, $4)
         WHERE installation_id = $1 AND status = 'active'
         RETURNING installation_id`,
@@ -3023,6 +3108,8 @@ export class PgStore implements TrackerStore {
         contact.signalingDeviceId !== undefined,
         contact.roomId ?? null,
         contact.roomId !== undefined,
+        ROOM_MOVES_WINDOW_MS,
+        ROOM_MOVES_PER_HOUR,
       ],
     );
     return rows.length > 0;

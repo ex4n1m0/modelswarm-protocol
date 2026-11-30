@@ -193,3 +193,47 @@ is a machine in no room. The heartbeat is the only writer, and every
 binding starts at NULL: a re-bind — a machine that signs in again after a
 revoke — resets liveness, the signaling mapping and the room, until the
 machine's next heartbeat says otherwise.
+
+## 2026-11-30 — a machine may move between rooms ten times an hour
+
+**Why.** A room id is computed by a machine of the account — from the room
+word, off-line — and by nobody else. From the next app build on, that leaves
+a machine that is still in the account exactly one way to find out which
+rooms exist: try room words one by one, move into the candidate's room and
+read the machine directory. Each try costs one heartbeat, and nothing
+bounded the tries. The server bounds them.
+
+**The rule.** A machine may change its room at most ten times per hour
+(`ROOM_MOVES_PER_HOUR` in `ROOM_MOVES_WINDOW_MS`). A *move* is a heartbeat
+whose `roomId` differs from the stored one. Leaving — `roomId: null` — is a
+move like any other. Repeating the stored room is not a move, nor is asking
+to leave while already in no room, and a heartbeat without `roomId` never
+moves. The window is fixed: it opens at the machine's first move after the
+previous one closed and lasts an hour, whether the allowance is used or
+not. A move over the limit is **not taken** — the row keeps its room — and
+it still counts, like every try. It is enforced in the heartbeat's update
+alone, in one statement (on Postgres the room, the window and the count are
+computed from the old row together).
+
+**The heartbeat itself does not change.** A refused move is still an
+accepted heartbeat: `200`, `last_seen_at` touched, the session extended. The
+reply is what tells the client. A body that carried `roomId` is answered
+with `roomAccepted`: `true` when the stored room is now the one it asked
+for (a repeat of the stored room included), `false` when the move was
+refused. A body without `roomId` gets no such field — nothing was asked. The
+client that gets `false` simply tries again later.
+
+**A new sign-in does not refill the allowance.** The binding keeps clearing
+the room — every binding starts in no room — and leaves the move count and
+the window start as they are. An honest machine signs in again whenever it
+has been offline for thirty days; one that holds the password can do so in
+a single request. A reset at sign-in would make the bound "ten tries per
+sign-in", which is no bound at all. The allowance therefore lives with the
+row, across its bindings, as the label does — unlike liveness, the signaling
+mapping and the room, which are per binding.
+
+**Migration 0014** adds `account_machines.room_moves` (integer, NOT NULL,
+default 0: the moves of the current window, refused ones included) and
+`account_machines.room_window_started_at` (timestamptz, NULL until the first
+move). Every row that exists before the migration starts with a full
+allowance.

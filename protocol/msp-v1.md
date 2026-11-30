@@ -122,6 +122,20 @@ key and leaves the key out for a while. The cookie-authed
 `GET /account/machines` stays account-wide and gives each machine's room as
 `roomSuffix` — the last eight characters of the id, never the whole id.
 
+**Room moves are bounded (2026-11-30, migration 0014; ADR-046).** A room id
+can be computed only by a machine of the account, so without a limit a
+machine that is still in the account could try room words one by one — move
+in, read the directory — at one heartbeat per try. A heartbeat whose
+`roomId` differs from the stored one is a *move* (leaving is one; repeating
+the stored room is not), and a move is taken only while the machine has made
+fewer than ten moves in a fixed one-hour window that opened at its first
+move after the previous one closed. A move over the limit is not taken — the
+machine stays in its room — but the heartbeat is otherwise ordinary: 200,
+liveness counted, the session extended. The reply of a heartbeat that
+carried `roomId` includes `roomAccepted` (boolean): whether the stored room
+is now the one sent. A client that predates the field ignores it; one that
+gets `false` tries again later. A new sign-in does not refill the allowance.
+
 **Automatic approval (deployment option, 2026-10-06).** A tracker MAY
 auto-approve device codes at `/auth/device/start` (`DEVICE_AUTO_APPROVE=1`):
 the code is created already approved, so enrollment completes on the

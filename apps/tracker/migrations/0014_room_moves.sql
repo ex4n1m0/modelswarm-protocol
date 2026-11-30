@@ -1,0 +1,37 @@
+-- 0014_room_moves.sql — a machine changes its room at most ten times an
+-- hour (ADR-046, 2026-11-30).
+--
+-- WHY. A room id is computed by a machine of the account and by nobody
+-- else, so the one way left for a machine that is still in the account to
+-- find out which rooms exist is to try room words one by one: move into the
+-- candidate's room and read the machine directory. Each try costs one
+-- heartbeat. These two columns bound the tries. A MOVE is a heartbeat whose
+-- roomId differs from the stored one — leaving (a present null) is a move
+-- too, repeating the stored room is not — and a move is taken only while
+-- the row has made fewer than ten moves in its current window. A refused
+-- move changes nothing but the count: the machine stays where it was, and
+-- the heartbeat still counts as liveness.
+--
+-- room_moves is the number of moves in the current window, the refused ones
+-- included — a refused try is still a try. room_window_started_at is when that
+-- window opened: the row's first move after the previous window closed. The
+-- window is FIXED, one hour from its first move — it does not slide with a
+-- later move and it does not close early — so ten tries, then none for the
+-- rest of the hour. NULL until the first move: a row that never moved, and
+-- every row that exists before this migration, starts with a full allowance.
+--
+-- NOT reset by a new sign-in. bindMachineToAccount's upsert clears room_id
+-- (every binding starts in no room) and leaves these two columns alone on
+-- purpose. A machine that can sign in again must not refill its allowance:
+-- signing in again is what an honest machine does after thirty days
+-- offline, and it costs one that holds the password a single request — a
+-- reset here would make the bound "ten tries per sign-in", which is no
+-- bound at all. The allowance therefore lives with the row, across its
+-- bindings, like the label does.
+--
+-- No CHECK and no unique constraint: the heartbeat's UPDATE is the only
+-- writer, and it computes all three columns — room, window, count — from
+-- the old row in one statement.
+ALTER TABLE account_machines
+  ADD COLUMN room_moves integer NOT NULL DEFAULT 0,
+  ADD COLUMN room_window_started_at timestamptz;

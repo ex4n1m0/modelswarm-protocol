@@ -24,7 +24,10 @@
 // session extended. A body that carried roomId is answered with
 // roomAccepted: whether the stored room is now the one it asked for (a
 // repeat of the stored room counts as accepted; a refused move as false). A
-// body without roomId gets no such field — nothing was asked.
+// body without roomId gets no such field — nothing was asked. A LEAVE
+// (roomId: null) is always taken and never counts against the window: a
+// refused one would tell a caller nothing, and would keep a machine in a
+// room its user believes it has left.
 
 import { ACCOUNT_SESSION_TTL_MS } from "@/lib/constants";
 import { jsonErrorFor, jsonOk } from "@/lib/errors";

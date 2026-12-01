@@ -460,12 +460,13 @@ describe("device login (ADR-046)", () => {
     expect((await directory(m)).status).toBe(200);
     expect((await beat(m)).status).toBe(200);
     const dir = await directory(m);
-    expect(((await dir.json()) as { machines: Array<{ label: string | null; signalingDeviceId: string | null; roomId: string | null }> }).machines[0]).toEqual({
+    expect(((await dir.json()) as { machines: Array<{ label: string | null; signalingDeviceId: string | null; roomId: string | null; chatPeerId: string | null }> }).machines[0]).toEqual({
       installationId: device.installationId,
       label: "OFFICE-PC",
       lastSeenAt: expect.any(String),
       signalingDeviceId: "0123456789abcdef",
       roomId: ROOM, // kept through the bare {} heartbeats (absent means keep)
+      chatPeerId: null,
     });
 
     rig.advance(31 * DAY); // no heartbeat for longer than the window

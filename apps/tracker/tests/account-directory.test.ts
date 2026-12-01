@@ -130,6 +130,7 @@ interface DirectoryRow {
   lastSeenAt: string | null;
   signalingDeviceId: string | null;
   roomId: string | null;
+  chatPeerId: string | null;
 }
 
 async function directoryRows(m: SignedIn): Promise<DirectoryRow[]> {
@@ -186,6 +187,7 @@ describe("room-scoped directory (migration 0013)", () => {
       lastSeenAt: expect.any(String),
       signalingDeviceId: null,
       roomId: ROOM_A,
+      chatPeerId: null,
     });
   });
 

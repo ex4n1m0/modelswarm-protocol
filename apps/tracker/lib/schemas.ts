@@ -399,6 +399,16 @@ export const MachineHeartbeatSchema = z
       .nullable()
       .optional(),
     roomId: z.string().regex(/^[0-9a-f]{32}$/, "32 lowercase hex room id").nullable().optional(),
+    // chatPeerId (migration 0015) is the identity of the machine's chat node —
+    // the one the other machines of its room talk to its agent through
+    // (ADR-019 step 3, in the app repo): a libp2p peer id, base58. The
+    // signaling mapping's rule: present means set, a present null clears,
+    // absent keeps.
+    chatPeerId: z
+      .string()
+      .regex(/^[1-9A-HJ-NP-Za-km-z]{8,64}$/, "a chat peer id (base58)")
+      .nullable()
+      .optional(),
     displayName: z.string().trim().min(1).max(64).optional(),
   })
   .strict();

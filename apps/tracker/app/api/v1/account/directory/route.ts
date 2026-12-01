@@ -43,6 +43,9 @@ export async function GET(req: Request): Promise<Response> {
         lastSeenAt: m.lastSeenAt === null ? null : new Date(m.lastSeenAt).toISOString(),
         signalingDeviceId: m.signalingDeviceId,
         roomId: m.roomId,
+        // The machine's chat identity (0015): how the machines of the room
+        // address its chat node — a direct message to its agent.
+        chatPeerId: m.chatPeerId,
       })),
   });
 }

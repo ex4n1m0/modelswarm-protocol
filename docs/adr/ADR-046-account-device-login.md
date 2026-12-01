@@ -322,6 +322,35 @@ for another room's path get `401`; the founder flow holds end to end; and
 the election and signature checks of the ungated routes still hold behind
 the gate.
 
+## 2026-12-01 — a machine publishes its chat identity (migration 0015)
+
+**Why.** ADR-019 step 3 (in the app repo): a direct message to a machine is a talk with that
+machine's agent, carried by the OnlyHumans chat node the app runs. That node has an identity
+of its own — a libp2p peer id — and the other machines of the room need it to address it. The
+room's chat record and member list name chat identities only; nothing said which machine is
+behind one. The app could have learned it only for the peers that joined ITS node (so the host
+would know every guest, and nobody else anyone), which is why the account server says it.
+
+**The rule.** The signed heartbeat may carry `chatPeerId` (a libp2p peer id: base58, 8 to 64
+characters; the strict schema refuses anything else for the whole payload, before any store
+call). It is stored under the signaling mapping's rule (0011): present means set, a present
+`null` clears, absent keeps the stored one. Every fresh bind and re-bind starts at `NULL`: the
+chat node is started again under the new binding and says its identity in its next heartbeat.
+The machine directory for the DESKTOP app (`/api/v1/account/directory`, scoped to the caller's
+room) returns it per row as `chatPeerId`. The website's machine list does not show it.
+
+**What the tracker does not do.** It does not check an identity against the hub's
+registrations and does not make it unique: the app refuses an identity that two machines of
+its room claim, and one that is not in its room. Only the machine itself can set its own — a
+signed heartbeat under its session; it cannot touch another machine's row.
+
+**Migration 0015** adds `account_machines.chat_peer_id` (varchar(64), NULL everywhere).
+`migrations-rollback/rollback-0014.sql` is unchanged; `rollback-0015.sql` drops the column.
+
+**Tests.** `tests/account-heartbeat.test.ts` drives the route with a signed machine: a present
+id is stored and the directory names it, an absent one keeps it, a present null clears it,
+six malformed ones are `400 invalid_body` and nothing riding along lands.
+
 **Registration limits (the same day).** `PUT /api/hub/reg` took at most 16
 addresses of 256 characters. A DeepMulti node behind a chain of relays
 publishes more, and longer ones; the hub answered `400 invalid_body`, the

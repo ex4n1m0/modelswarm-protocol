@@ -293,6 +293,49 @@ describe("machine heartbeat", () => {
     }
     expect(await row()).toMatchObject({ roomId: ROOM, signalingDeviceId: null, label: "Den PC" });
   });
+
+  it("chat identity (0015): a present chatPeerId stores it, null clears it, absent keeps it; the directory names it; malformed ids are 400 invalid_body", async () => {
+    const acct = await createAccount("hb-chat");
+    const machine = await enrollMachine();
+    await bind(acct.token, machine);
+    const row = async () => (await rig.store.listAccountMachines(acct.userId))[0]!;
+    // A libp2p peer id's shape: base58 (no 0, O, I, l).
+    const CHAT = "12D3KooWTestPeer1dentityForTheChatNodeHere";
+    const say = (chatPeerId: string | null | undefined) =>
+      beat(machine, machine.installationId, JSON.stringify(chatPeerId === undefined ? {} : { chatPeerId }));
+
+    // In a room, saying its chat identity in the same heartbeat.
+    const said = await beat(machine, machine.installationId, JSON.stringify({ roomId: ROOM, chatPeerId: CHAT }));
+    expect(said.status).toBe(200);
+    expect((await row()).chatPeerId).toBe(CHAT);
+    // The directory names it: the machines of the room address the chat node by it.
+    const dir = await directoryRoute.GET(
+      signedRequest(machine.keys, machine.installationId, machine.session, "/api/v1/account/directory", undefined, rig.ctx.now),
+    );
+    expect(dir.status).toBe(200);
+    const listed = (await dir.json()) as { machines: Array<{ chatPeerId: string | null; roomId: string | null }> };
+    expect(listed.machines.map((entry) => entry.chatPeerId)).toEqual([CHAT]);
+
+    // Absent keeps the stored one (a bare liveness payload).
+    expect((await say(undefined)).status).toBe(200);
+    expect((await row()).chatPeerId).toBe(CHAT);
+    // Present null clears it.
+    expect((await say(null)).status).toBe(200);
+    expect((await row()).chatPeerId).toBeNull();
+
+    // Malformed refuses the WHOLE payload (strict schema, before any store
+    // call): the contact fields riding along never land.
+    for (const bad of ["", "12D3KooW0", "lO0I", "has space", "x".repeat(65), "<script>"]) {
+      const res = await beat(
+        machine,
+        machine.installationId,
+        JSON.stringify({ chatPeerId: bad, displayName: "Never Lands" }),
+      );
+      expect(res.status, `chatPeerId ${JSON.stringify(bad)}`).toBe(400);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
+    }
+    expect(await row()).toMatchObject({ roomId: ROOM, chatPeerId: null, label: null });
+  });
 });
 
 // ---------------------------------------------------------------------------

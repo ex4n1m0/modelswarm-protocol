@@ -322,6 +322,56 @@ for another room's path get `401`; the founder flow holds end to end; and
 the election and signature checks of the ungated routes still hold behind
 the gate.
 
+## 2026-12-01 — a machine publishes its chat identity (migration 0015)
+
+**Why.** ADR-019 step 3 (in the app repo): a direct message to a machine is a talk with that
+machine's agent, carried by the OnlyHumans chat node the app runs. That node has an identity
+of its own — a libp2p peer id — and the other machines of the room need it to address it. The
+room's chat record and member list name chat identities only; nothing said which machine is
+behind one. The app could have learned it only for the peers that joined ITS node (so the host
+would know every guest, and nobody else anyone), which is why the account server says it. The
+security design review of that step confirmed this as the cheapest sound way, with one
+addition: the identity must be PROVEN by the chat identity itself (below), or a machine of the
+room could claim another's identity and silence it.
+
+**The rule.** The signed heartbeat carries, in every heartbeat while the machine's chat node
+is up:
+
+- `chatPeerId` — the identity of that node: one libp2p Ed25519 peer id, 52 base58 characters
+  (`12D3KooW` and 44 more; no `0`, `O`, `I`, `l`). The strict schema refuses anything else for
+  the whole payload, before any store call.
+- `chatPeerProof` — that chat identity's own Ed25519 signature over
+  `"DeepMulti-chat-own-v1|" + installationId`, base64 (88 characters). The tracker STORES it
+  and never checks it: the app checks it, against the key the peer id names, before it believes
+  that a machine owns an identity. A claim that does not verify is not a claim; the real
+  owner's still is.
+
+Both come together or neither does. A heartbeat that does not carry `chatPeerId` CLEARS it —
+deliberately not the signaling mapping's rule ("absent keeps"): the app says it in every
+heartbeat while its node is up, so a machine on a build without step 3 stops being talkable at
+its very next heartbeat (such a build would show a direct message inside the room). A present
+`null` clears it too. Every fresh bind and re-bind starts at `NULL`: the chat node is started
+again under the new binding and says its identity in its next heartbeat.
+
+The machine directory for the DESKTOP app (`/api/v1/account/directory`, scoped to the caller's
+room) returns both per row, as `chatPeerId` and `chatPeerProof`. The website's machine list
+does not show them.
+
+**What the tracker does not do.** It does not check a proof, does not check an identity
+against the hub's registrations, and does not make it unique: the app refuses an identity that
+does not prove itself, and one that two machines of its room prove. Only the machine itself
+can set its own — a signed heartbeat under its session; it cannot touch another machine's row.
+
+**Migration 0015** adds `account_machines.chat_peer_id` (varchar(52)) and
+`account_machines.chat_peer_proof` (varchar(88)), NULL everywhere.
+`migrations-rollback/rollback-0015.sql` drops both.
+
+**Tests.** `tests/account-heartbeat.test.ts` drives the route with a signed machine: an
+identity said with its proof is stored and the directory names both; a heartbeat that does not
+say it clears both while the room stays; a present null clears too; thirteen malformed bodies
+(a wrong length or alphabet, an identity without its proof, a proof without its identity) are
+`400 invalid_body` and nothing riding along lands.
+
 **Registration limits (the same day).** `PUT /api/hub/reg` took at most 16
 addresses of 256 characters. A DeepMulti node behind a chain of relays
 publishes more, and longer ones; the hub answered `400 invalid_body`, the

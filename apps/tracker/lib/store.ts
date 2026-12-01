@@ -3146,7 +3146,7 @@ export class PgStore implements TrackerStore {
          last_seen_at = $2,
          signaling_device_id = CASE WHEN $5 THEN $3 ELSE signaling_device_id END,
          chat_peer_id = $11::varchar,
-         chat_peer_proof = CASE WHEN $11::varchar IS NULL THEN NULL ELSE $13::varchar END,
+         chat_peer_proof = CASE WHEN $11::varchar IS NULL THEN NULL ELSE $12::varchar END,
          room_id = CASE
            WHEN $10 THEN $6::varchar
            WHEN NOT $7 THEN room_id

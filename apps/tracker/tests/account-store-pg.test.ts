@@ -148,6 +148,20 @@ describe.skipIf(!dbUrl)("Pg account store", () => {
     // A named label never gets overwritten by a later displayName.
     await store.updateMachineContact(installationB, { displayName: "Ignore Me" }, nowMs);
     expect((await store.listAccountMachines(u2.userId)).find((m) => m.installationId === installationB)?.label).toBe("Studio PC");
+    // The chat identity (migration 0015) on Postgres: said in a heartbeat with its proof, and
+    // cleared by one that does not say it.
+    const chatPeerId = `12D3KooW${"a".repeat(44)}`;
+    const chatPeerProof = `${"A".repeat(86)}==`;
+    await store.updateMachineContact(installationB, { chatPeerId, chatPeerProof }, nowMs);
+    expect((await store.listAccountMachines(u2.userId)).find((m) => m.installationId === installationB)).toMatchObject({
+      chatPeerId,
+      chatPeerProof,
+    });
+    await store.updateMachineContact(installationB, {}, nowMs);
+    expect((await store.listAccountMachines(u2.userId)).find((m) => m.installationId === installationB)).toMatchObject({
+      chatPeerId: null,
+      chatPeerProof: null,
+    });
     // Present null clears the signaling mapping (sharing off); absent keeps it.
     await store.updateMachineContact(installationB, { signalingDeviceId: null }, nowMs);
     expect((await store.listAccountMachines(u2.userId)).find((m) => m.installationId === installationB)?.signalingDeviceId).toBeNull();

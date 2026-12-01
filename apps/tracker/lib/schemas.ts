@@ -401,17 +401,30 @@ export const MachineHeartbeatSchema = z
     roomId: z.string().regex(/^[0-9a-f]{32}$/, "32 lowercase hex room id").nullable().optional(),
     // chatPeerId (migration 0015) is the identity of the machine's chat node —
     // the one the other machines of its room talk to its agent through
-    // (ADR-019 step 3, in the app repo): a libp2p peer id, base58. The
-    // signaling mapping's rule: present means set, a present null clears,
-    // absent keeps.
+    // (ADR-019 step 3, in the app repo). Said in EVERY heartbeat while that
+    // node is up: a heartbeat that does not say it CLEARS it (not the
+    // signaling mapping's rule), so a machine on a build without it stops
+    // being talkable at once.
+    // Its shape is one libp2p Ed25519 peer id, and it comes with the chat
+    // identity's own signature over its installation id — stored, never
+    // checked here (the app checks it). Both or neither.
     chatPeerId: z
       .string()
-      .regex(/^[1-9A-HJ-NP-Za-km-z]{8,64}$/, "a chat peer id (base58)")
+      .regex(/^12D3KooW[1-9A-HJ-NP-Za-km-z]{44}$/, "a libp2p Ed25519 peer id")
       .nullable()
       .optional(),
+    chatPeerProof: z.string().regex(/^[A-Za-z0-9+/]{86}==$/, "an Ed25519 signature, base64").optional(),
     displayName: z.string().trim().min(1).max(64).optional(),
   })
-  .strict();
+  .strict()
+  .refine((body) => (body.chatPeerId ?? null) === null || body.chatPeerProof !== undefined, {
+    message: "a chat identity comes with its proof",
+    path: ["chatPeerProof"],
+  })
+  .refine((body) => body.chatPeerProof === undefined || (body.chatPeerId ?? null) !== null, {
+    message: "a proof comes with its chat identity",
+    path: ["chatPeerId"],
+  });
 
 /** POST /admin/account/reset-password — ops password recovery (no
  *  self-service reset exists); sets a new hash for a known user name. */

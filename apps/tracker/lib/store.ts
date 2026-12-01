@@ -303,6 +303,9 @@ export interface AccountMachineRecord {
   /** The identity of the machine's chat node (migration 0015), as its
    * heartbeat published it; null until it did, and after a clear. */
   chatPeerId: string | null;
+  /** The chat identity's own signature over its installation id (base64)
+   * — stored with the identity, never checked here. */
+  chatPeerProof: string | null;
 }
 
 export interface TrackerStore {
@@ -587,6 +590,7 @@ export interface TrackerStore {
     signalingDeviceId?: string | null;
     roomId?: string | null;
     chatPeerId?: string | null;
+    chatPeerProof?: string | null;
     displayName?: string;
   },
     now: number,
@@ -1533,6 +1537,7 @@ export class MemoryStore implements TrackerStore {
       existing.signalingDeviceId = null;
       existing.roomId = null;
       existing.chatPeerId = null;
+      existing.chatPeerProof = null;
     } else {
       this.accountMachines.set(`${rec.userId}:${rec.installationId}`, {
         userId: rec.userId,
@@ -1547,6 +1552,7 @@ export class MemoryStore implements TrackerStore {
         roomMoves: 0,
         roomWindowStartedAt: null,
         chatPeerId: null,
+        chatPeerProof: null,
       });
     }
     return "created";
@@ -1586,6 +1592,7 @@ export class MemoryStore implements TrackerStore {
     signalingDeviceId?: string | null;
     roomId?: string | null;
     chatPeerId?: string | null;
+    chatPeerProof?: string | null;
     displayName?: string;
   },
     now: number,
@@ -1597,8 +1604,12 @@ export class MemoryStore implements TrackerStore {
       if (rec.installationId === installationId && rec.status === "active") {
         rec.lastSeenAt = now;
         if (contact.signalingDeviceId !== undefined) rec.signalingDeviceId = contact.signalingDeviceId;
-        // The chat identity (0015): present means set, a present null clears.
-        if (contact.chatPeerId !== undefined) rec.chatPeerId = contact.chatPeerId;
+        // The chat identity (0015): said in every heartbeat while the machine's
+        // chat node is up — a heartbeat that does not say it clears it, so a
+        // machine on a build without it stops being talkable at once. The
+        // proof is stored with it and never checked here.
+        rec.chatPeerId = contact.chatPeerId ?? null;
+        rec.chatPeerProof = contact.chatPeerId ? (contact.chatPeerProof ?? null) : null;
         if (contact.roomId === null) {
           // Leaving is free (0014): a present null is ALWAYS taken, and it is
           // no move — it opens no window and touches neither the count nor
@@ -2976,7 +2987,7 @@ export class PgStore implements TrackerStore {
   async listAccountMachines(userId: string): Promise<AccountMachineRecord[]> {
     const rows = await this.query(
       `SELECT user_id, installation_id, label, status, added_at, approved_at, last_seen_at, signaling_device_id, room_id,
-              room_moves, room_window_started_at, chat_peer_id
+              room_moves, room_window_started_at, chat_peer_id, chat_peer_proof
        FROM account_machines WHERE user_id = $1
        ORDER BY added_at DESC, installation_id ASC`,
       [userId],
@@ -2994,6 +3005,7 @@ export class PgStore implements TrackerStore {
       roomMoves: row.room_moves as number,
       roomWindowStartedAt: row.room_window_started_at === null ? null : (row.room_window_started_at as Date).getTime(),
       chatPeerId: (row.chat_peer_id as string | null) ?? null,
+      chatPeerProof: (row.chat_peer_proof as string | null) ?? null,
     }));
   }
 
@@ -3035,7 +3047,7 @@ export class PgStore implements TrackerStore {
          VALUES ($1, $2, $3, 'active', $4, $4)
          ON CONFLICT (user_id, installation_id) DO UPDATE
            SET label = EXCLUDED.label, status = 'active', approved_at = EXCLUDED.approved_at,
-               last_seen_at = NULL, signaling_device_id = NULL, room_id = NULL, chat_peer_id = NULL`,
+               last_seen_at = NULL, signaling_device_id = NULL, room_id = NULL, chat_peer_id = NULL, chat_peer_proof = NULL`,
         [rec.userId, rec.installationId, rec.label, at],
       );
       return "created";
@@ -3091,6 +3103,7 @@ export class PgStore implements TrackerStore {
     signalingDeviceId?: string | null;
     roomId?: string | null;
     chatPeerId?: string | null;
+    chatPeerProof?: string | null;
     displayName?: string;
   },
     now: number,
@@ -3100,8 +3113,9 @@ export class PgStore implements TrackerStore {
     // mapping and the room are PRESENT-means-set (a present NULL clears it: a
     // sharing-off machine reports null so the directory stops listing it as
     // controllable, a machine that left its room reports a null roomId);
-    // ABSENT keeps the stored one (bare liveness payloads). Label
-    // auto-populates only while NULL — owner renames always win.
+    // ABSENT keeps the stored one (bare liveness payloads). The chat identity
+    // (0015) is NOT: it is whatever this heartbeat said — absent clears it.
+    // Label auto-populates only while NULL — owner renames always win.
     //
     // Leaving is free (0014): a present null ($10, the same
     // `roomId === null` test the MemoryStore makes) is always taken, and it
@@ -3131,7 +3145,8 @@ export class PgStore implements TrackerStore {
       `UPDATE account_machines SET
          last_seen_at = $2,
          signaling_device_id = CASE WHEN $5 THEN $3 ELSE signaling_device_id END,
-         chat_peer_id = CASE WHEN $12 THEN $11::varchar ELSE chat_peer_id END,
+         chat_peer_id = $11::varchar,
+         chat_peer_proof = CASE WHEN $11::varchar IS NULL THEN NULL ELSE $13::varchar END,
          room_id = CASE
            WHEN $10 THEN $6::varchar
            WHEN NOT $7 THEN room_id
@@ -3167,7 +3182,7 @@ export class PgStore implements TrackerStore {
         ROOM_MOVES_PER_HOUR,
         contact.roomId === null,
         contact.chatPeerId ?? null,
-        contact.chatPeerId !== undefined,
+        contact.chatPeerId ? (contact.chatPeerProof ?? null) : null,
       ],
     );
     return rows.length > 0;

@@ -3,7 +3,7 @@
 // Postgres (DATABASE_URL; skipped otherwise). Mirror of pg-enrollment.test.ts.
 import { execSync } from "node:child_process";
 import { beforeAll, describe, expect, it } from "vitest";
-import { PgStore, type AccountUserRecord } from "@/lib/store";
+import { PgStore, utcDayKey, type AccountUserRecord } from "@/lib/store";
 import { randomBytes } from "node:crypto";
 
 const dbUrl = process.env.DATABASE_URL;
@@ -256,5 +256,33 @@ describe.skipIf(!dbUrl)("Pg account store", () => {
     expect(await store.getUserSession(mine[0]!)).toBeNull();
     expect(await store.getUserSession(mine[1]!)).toBeNull();
     expect(await store.getUserSession(theirs)).not.toBeNull();
+  });
+
+  it("takeAgentAllowance: atomic daily cap, no overshoot under concurrency (migration 0016)", async () => {
+    const user = accountUser();
+    await store.createAccountUser(user);
+    // Day keys derived from the store clock so the write-time prune (which
+    // drops rows older than now - grace) never touches the rows under test.
+    const day = utcDayKey(nowMs);
+    const nextDay = utcDayKey(nowMs + 24 * 60 * 60 * 1000);
+
+    expect(await store.takeAgentAllowance(user.userId, day, 3, nowMs)).toEqual({ ok: true, used: 1 });
+    expect(await store.takeAgentAllowance(user.userId, day, 3, nowMs)).toEqual({ ok: true, used: 2 });
+    expect(await store.takeAgentAllowance(user.userId, day, 3, nowMs)).toEqual({ ok: true, used: 3 });
+    // Beyond the limit: refused, and the counter still records the attempt.
+    expect(await store.takeAgentAllowance(user.userId, day, 3, nowMs)).toEqual({ ok: false, used: 4 });
+    // A different UTC day is a fresh allowance.
+    expect(await store.takeAgentAllowance(user.userId, nextDay, 3, nowMs)).toEqual({ ok: true, used: 1 });
+
+    // Concurrent takes (the serverless race): the row lock serializes the
+    // upsert-increments, so exactly `limit` of them are ok and every take
+    // observes its own distinct post-increment count — no overshoot.
+    const rival = accountUser();
+    await store.createAccountUser(rival);
+    const results = await Promise.all(
+      Array.from({ length: 12 }, () => store.takeAgentAllowance(rival.userId, day, 5, nowMs)),
+    );
+    expect(results.filter((r) => r.ok)).toHaveLength(5);
+    expect(results.map((r) => r.used).sort((a, b) => a - b)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
   });
 });

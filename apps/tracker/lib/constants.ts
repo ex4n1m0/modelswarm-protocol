@@ -92,3 +92,31 @@ export const GRANTED_HALF_LIFE_SECS = 7 * 24 * 60 * 60;
  * MSP_FAIR_WEIGHT_T2 / MSP_FAIR_WEIGHT_T3 — operator policy, no release). */
 export const DEFAULT_FAIR_WEIGHT_T2 = 1;
 export const DEFAULT_FAIR_WEIGHT_T3 = 5;
+
+// -- DeepClaw agent completions proxy (POST /account/agent/completions) -----
+// The public DeepClaw app's agent makes OpenAI-compatible chat-completion
+// calls with a tools array. The owner's ONE paid model API (Venice AI) is
+// proxied here so its key never reaches the client: the app authenticates as
+// a machine (MSP1 envelope + x-msp-session) and sends only the conversation.
+
+/** Body cap for the agent proxy — larger than the frozen 64 KiB peer cap
+ *  because an agent turn carries message history, tool specs and base64
+ *  screenshots. 4 MiB is the real ceiling; the schema bounds array lengths. */
+export const AGENT_MAX_BODY_BYTES = 4 * 1024 * 1024;
+
+/** Per-account per-UTC-day completion allowance (env AGENT_DAILY_LIMIT
+ *  overrides; missing or non-positive falls back to this default). Durable
+ *  in agent_allowance (migration 0016) — the in-memory per-minute limiter
+ *  is per-warm-lambda and explicitly not for exact quota accounting. */
+export const AGENT_DAILY_LIMIT = 300;
+
+/** The owner's paid upstream: Venice AI's OpenAI-compatible endpoint. */
+export const AGENT_UPSTREAM_URL = "https://api.venice.ai/api/v1/chat/completions";
+
+/** Model id when env MODEL_ID is unset (confirmed to support function
+ *  calling). The client never sends a model name — the server injects it. */
+export const AGENT_MODEL_ID = "deepseek-v4-1-flash-uncensored";
+
+/** Upstream fetch deadline. The route's maxDuration is 60 s; 55 s leaves
+ *  headroom to answer before the platform kills the invocation. */
+export const AGENT_UPSTREAM_TIMEOUT_MS = 55_000;

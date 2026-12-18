@@ -32,6 +32,13 @@ import {
 export const RENDEZVOUS_TTL_MS = 24 * 60 * 60 * 1000;
 export const RENDEZVOUS_MAX_PER_MAILBOX = 64;
 
+/** UTC day key (YYYY-MM-DD) of an epoch-ms instant — the agent allowance's
+ *  bucket (migration 0016). Exported so the route and both stores derive the
+ *  day identically from the injected clock (never Date.now directly). */
+export function utcDayKey(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
 export type ProfileStatus = "candidate" | "active" | "deprecated";
 export type CapacityClass = "cpu" | "gpu_entry" | "gpu_mid" | "gpu_high";
 export type ChallengeOutcome = "open" | "passed" | "failed";
@@ -546,6 +553,27 @@ export interface TrackerStore {
   listAccountMachines(userId: string): Promise<AccountMachineRecord[]>;
   /** The single active owner of an installation, if any. */
   getActiveAccountForInstallation(installationId: string): Promise<{ userId: string } | null>;
+  /** DeepClaw agent proxy (migration 0016): take one unit of the account's
+   *  per-UTC-day completion allowance BEFORE the paid upstream is called.
+   *  The increment and the limit check are one atomic upsert (Pg) / one
+   *  synchronous map step (Memory), so concurrent serverless instances can
+   *  never overshoot: exactly `limit` takes of a day return ok. `used` is the
+   *  post-increment count (refused attempts included — a refused try is still
+   *  a try, as with room moves). dayKey = utcDayKey(now); `now` also drives
+   *  the write-time prune of past-day rows. */
+  takeAgentAllowance(
+    userId: string,
+    dayKey: string,
+    limit: number,
+    now: number,
+  ): Promise<{ ok: boolean; used: number }>;
+  /** Give back one unit taken by `takeAgentAllowance` when the paid upstream
+   *  call FAILED (fetch error / non-OK / non-JSON) — an upstream outage must
+   *  not drain the account's day allowance and lock it out until midnight.
+   *  Atomic decrement floored at 0 (a refund can never push `used` negative,
+   *  and only ever returns a unit this caller took). No-op if the row is gone
+   *  (day rolled over). */
+  refundAgentAllowance(userId: string, dayKey: string): Promise<void>;
   /** Create/refresh the binding as 'active' (flips the user's own revoked
    *  row back). "already_bound" when the installation is active under a
    *  DIFFERENT account — the caller maps that to 409 already_bound. label
@@ -648,6 +676,7 @@ export class MemoryStore implements TrackerStore {
     observedAt: number;
   }> = [];
   private rateCounters = new Map<string, number>();
+  private agentAllowance = new Map<string, number>(); // key: `${userId}:${day}` (0016)
   private blocked = new Map<string, string>();
   private auditEpochs = new Map<string, number>();
   private accountUsers = new Map<string, AccountUserRecord>(); // key: userId
@@ -1508,6 +1537,35 @@ export class MemoryStore implements TrackerStore {
       }
     }
     return null;
+  }
+
+  async takeAgentAllowance(
+    userId: string,
+    dayKey: string,
+    limit: number,
+    now: number,
+  ): Promise<{ ok: boolean; used: number }> {
+    // Write-time prune (T5): day rows past the grace window can never be
+    // read again — the allowance is per UTC day.
+    const cutoffDay = utcDayKey(now - EXPIRED_ROW_GRACE_MS);
+    for (const key of this.agentAllowance.keys()) {
+      if (key.split(":")[1]! < cutoffDay) this.agentAllowance.delete(key);
+    }
+    // One synchronous read-modify-write: JS runs it to completion, so two
+    // concurrent takes can never read the same count (the Pg upsert's row
+    // lock is the distributed analogue).
+    const key = `${userId}:${dayKey}`;
+    const used = (this.agentAllowance.get(key) ?? 0) + 1;
+    this.agentAllowance.set(key, used);
+    return { ok: used <= limit, used };
+  }
+
+  async refundAgentAllowance(userId: string, dayKey: string): Promise<void> {
+    const key = `${userId}:${dayKey}`;
+    const used = this.agentAllowance.get(key);
+    if (used === undefined) return;
+    if (used <= 1) this.agentAllowance.delete(key);
+    else this.agentAllowance.set(key, used - 1);
   }
 
   async bindMachineToAccount(rec: {
@@ -3025,6 +3083,41 @@ export class PgStore implements TrackerStore {
     );
     const row = rows[0] as { user_id: string } | undefined;
     return row ? { userId: row.user_id } : null;
+  }
+
+  async takeAgentAllowance(
+    userId: string,
+    dayKey: string,
+    limit: number,
+    now: number,
+  ): Promise<{ ok: boolean; used: number }> {
+    // Write-time prune (T5): past-day rows are dead — the allowance is per
+    // UTC day, and `day` (varchar YYYY-MM-DD) compares in date order.
+    await this.query(`DELETE FROM agent_allowance WHERE day < $1`, [
+      utcDayKey(now - EXPIRED_ROW_GRACE_MS),
+    ]);
+    // One atomic upsert-increment (mirrors bumpRateCounter): the row lock
+    // serializes concurrent takes — serverless instances included — and each
+    // RETURNING gives its own post-increment count, so exactly `limit` takes
+    // of a day can be <= limit. The paid upstream is never called beyond it.
+    const rows = await this.query(
+      `INSERT INTO agent_allowance (user_id, day, used) VALUES ($1, $2, 1)
+       ON CONFLICT (user_id, day) DO UPDATE SET used = agent_allowance.used + 1
+       RETURNING used`,
+      [userId, dayKey],
+    );
+    const used = Number((rows[0] as { used: number }).used);
+    return { ok: used <= limit, used };
+  }
+
+  async refundAgentAllowance(userId: string, dayKey: string): Promise<void> {
+    // Atomic decrement floored at 0; the row lock serializes it against
+    // concurrent takes. A missing row (day rolled over) is a no-op.
+    await this.query(
+      `UPDATE agent_allowance SET used = GREATEST(used - 1, 0)
+       WHERE user_id = $1 AND day = $2`,
+      [userId, dayKey],
+    );
   }
 
   async bindMachineToAccount(rec: {

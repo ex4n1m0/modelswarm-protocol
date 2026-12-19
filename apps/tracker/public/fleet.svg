@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="DeepFleet — three machines in a V formation, the lead one lit, linked by their chat">
+  <!-- DeepFleet mark (2026-12-19): a fleet of machines in V formation.
+       The lead tile is the assistant you talk to (accent cyan, with its
+       core); the two followers are your other machines; the strokes are
+       the end-to-end chat that links them. Colours follow the tracker's
+       design system (#38D9F5 on dark navy). -->
+  <!-- links (drawn first; the tiles sit on their ends) -->
+  <line x1="405" y1="256" x2="196" y2="141" stroke="#38D9F5" stroke-opacity="0.45" stroke-width="12" stroke-linecap="round"/>
+  <line x1="405" y1="256" x2="196" y2="371" stroke="#38D9F5" stroke-opacity="0.45" stroke-width="12" stroke-linecap="round"/>
+  <!-- the fleet -->
+  <rect x="137" y="82"  width="118" height="118" rx="30" fill="#1E3054"/>
+  <rect x="137" y="312" width="118" height="118" rx="30" fill="#1E3054"/>
+  <!-- the lead: your assistant on this machine -->
+  <rect x="330" y="181" width="150" height="150" rx="38" fill="#38D9F5"/>
+  <rect x="388" y="239" width="34" height="34" rx="9" fill="#0B1220"/>
+</svg>

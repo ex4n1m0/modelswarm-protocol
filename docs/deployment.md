@@ -61,12 +61,22 @@ stay as they were.
   to find. All sixteen migrations were applied to the empty database
   from a developer machine first (`npm run db:migrate`); the deploy's own
   migration step then finds them applied.
-- **Model proxy.** `MODEL_API_KEY` (Production) is the Venice key the
-  OnlyHumans site uses (owner: "use the same key"). Vercel stores it as a
-  Sensitive secret, which cannot be copied between projects through the
-  API; it was set from the OnlyHumans checkout's local env file.
-  `MODEL_ID` and `AGENT_DAILY_LIMIT` are unset: the code's defaults apply
-  (`deepseek-v4-1-flash-uncensored`, 300 completions per account per day).
+- **Model proxy.** The upstream is chosen by env and read per request:
+  `AGENT_UPSTREAM_URL` (https only — anything else is ignored with a log
+  line, because the key travels to that URL), `MODEL_ID` (required with a
+  custom URL: the route answers 503 `model_not_configured` otherwise,
+  before touching the allowance) and `MODEL_API_KEY`.
+  **Production since 2026-12-19 (late): GLM on Z.ai** —
+  `https://api.z.ai/api/paas/v4/chat/completions`, `glm-5.3-flash`, the
+  owner's own Z.ai key (owner: "use this new key with GLM 5.3 Flash").
+  Checked against the provider before the switch: a plain answer, a
+  function call, an image part (the app's screenshots), a planned shell
+  command. It thinks by default and returns `reasoning_content` next to
+  `content`; the app reads only `content` and `tool_calls`. Before that —
+  and still the code's default — Venice AI, `deepseek-v4-1-flash-uncensored`,
+  with the OnlyHumans site's key. Vercel stores the key as a Sensitive
+  secret, which cannot be copied between projects through the API.
+  `AGENT_DAILY_LIMIT` is unset: 300 completions per account per day.
 - **The pause of 2026-12-18.** This project and `remote-signaling` were
   replaced by static "ModelSwarm — Paused" pages in that cleanup. A deploy
   of this branch ends the pause for the tracker, which Deeparzak needs.

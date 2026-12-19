@@ -110,11 +110,16 @@ export const AGENT_MAX_BODY_BYTES = 4 * 1024 * 1024;
  *  is per-warm-lambda and explicitly not for exact quota accounting. */
 export const AGENT_DAILY_LIMIT = 300;
 
-/** The owner's paid upstream: Venice AI's OpenAI-compatible endpoint. */
+/** The owner's paid upstream: an OpenAI-compatible chat-completions URL —
+ *  the DEFAULT. A deployment overrides it with env AGENT_UPSTREAM_URL
+ *  (https only; the agent route reads it per request). Venice AI was the
+ *  first provider; production has pointed at GLM on Z.ai since 2026-12-19. */
 export const AGENT_UPSTREAM_URL = "https://api.venice.ai/api/v1/chat/completions";
 
-/** Model id when env MODEL_ID is unset (confirmed to support function
- *  calling). The client never sends a model name — the server injects it. */
+/** Model id when env MODEL_ID is unset: the default upstream's model
+ *  (confirmed to support function calling). The client never sends a model
+ *  name — the server injects it. A custom AGENT_UPSTREAM_URL is another
+ *  provider and must name its model in MODEL_ID; the route fails closed. */
 export const AGENT_MODEL_ID = "deepseek-v4-1-flash-uncensored";
 
 /** Upstream fetch deadline. The route's maxDuration is 60 s; 55 s leaves

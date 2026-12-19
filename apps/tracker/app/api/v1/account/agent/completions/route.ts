@@ -2,11 +2,12 @@
 //
 // The public Windows app's agent makes OpenAI-compatible chat-completion
 // calls (a tools array for function calling, vision content parts for
-// screenshots). The owner provides ONE paid model API — Venice AI — and its
-// key must NEVER reach the client: the app sends only the conversation, and
-// this route injects the model id and the key server-side, calls the upstream
-// non-streaming, and passes the completion JSON back (the app reads
-// choices[0].message).
+// screenshots). The owner provides ONE paid model API — chosen by env:
+// AGENT_UPSTREAM_URL + MODEL_ID (GLM on Z.ai since 2026-12-19; Venice AI
+// before) — and its key must NEVER reach the client: the app sends only the
+// conversation, and this route injects the model id and the key server-side,
+// calls the upstream non-streaming, and passes the completion JSON back (the
+// app reads choices[0].message).
 //
 // Auth is exactly the peer-route stack (MSP1 signed envelope + the
 // x-msp-session from auth/device/complete), but the body cap is raised to
@@ -77,6 +78,14 @@ export async function POST(req: Request): Promise<Response> {
     return jsonErrorFor("model_not_configured", "model API key is not configured");
   }
   const model = (process.env.MODEL_ID ?? "").trim() || AGENT_MODEL_ID;
+  const upstreamUrl = agentUpstreamUrl();
+  // A custom upstream is another provider: without its model id the default
+  // (the default upstream's model) would be sent to it. Fail closed here,
+  // before the allowance is touched — the same rule as the missing key.
+  if (upstreamUrl !== AGENT_UPSTREAM_URL && !(process.env.MODEL_ID ?? "").trim()) {
+    logEvent("error", { code: "model_not_configured", path, reason: "custom_upstream_without_model_id" });
+    return jsonErrorFor("model_not_configured", "a custom model upstream needs MODEL_ID");
+  }
 
   const now = ctx.now();
   const dayKey = utcDayKey(now);
@@ -95,7 +104,7 @@ export async function POST(req: Request): Promise<Response> {
   const value = parsed.value;
   let upstream: Response;
   try {
-    upstream = await fetch(AGENT_UPSTREAM_URL, {
+    upstream = await fetch(upstreamUrl, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -139,4 +148,23 @@ export async function POST(req: Request): Promise<Response> {
 function agentDailyLimit(): number {
   const parsed = Number.parseInt(process.env.AGENT_DAILY_LIMIT ?? "", 10);
   return Number.isFinite(parsed) && parsed > 0 ? parsed : AGENT_DAILY_LIMIT;
+}
+
+/// The paid upstream for this deployment: env AGENT_UPSTREAM_URL when it is
+/// an https URL, else the default in constants. Anything else — a typo, a
+/// plain-http host — is ignored with a log line rather than trusted, because
+/// the key travels to this URL. Read per request (like agentDailyLimit), so
+/// a changed env needs no restart and tests can set it.
+function agentUpstreamUrl(): string {
+  const raw = (process.env.AGENT_UPSTREAM_URL ?? "").trim();
+  if (raw) {
+    try {
+      const url = new URL(raw);
+      if (url.protocol === "https:") return url.toString();
+      logEvent("warn", { code: "agent_upstream_url_ignored", reason: "not_https" });
+    } catch {
+      logEvent("warn", { code: "agent_upstream_url_ignored", reason: "not_a_url" });
+    }
+  }
+  return AGENT_UPSTREAM_URL;
 }

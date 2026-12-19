@@ -6,18 +6,33 @@
 // pills; the first public download is named as what it is — not out yet.
 // The mark (public/mark.png) is the owner's own art, given 2026-12-19: one
 // small rider holding the lines of a whole fleet of great beasts — the
-// one he rides and the ones already airborne.
+// one he rides and the ones already airborne. The page wears the mark's own
+// colors — the `.dz` scope in globals.css holds that palette.
+
+import type { Viewport } from "next";
+
+// A phone's browser bar takes the paper too.
+export const viewport: Viewport = { themeColor: "#EAE2D4" };
 
 export default function Home() {
   return (
-    <main>
+    <main className="dz">
       <a className="skip" href="#content">Skip to content</a>
 
       <div className="top">
         <div className="wrap">
           <nav aria-label="Site">
             <span className="brand">
-              <img src="/mark.png" alt="" width="39" height="22" style={{ verticalAlign: "-4px", marginRight: "0.5rem" }} />
+              {/* The drawing only (object-fit crops the empty paper around
+                  it): the page is the art's paper now, so the margins were
+                  doing nothing but shrinking it. */}
+              <img
+                src="/mark.png"
+                alt=""
+                width="64"
+                height="22"
+                style={{ objectFit: "cover", objectPosition: "50% 46%", verticalAlign: "-5px", marginRight: "0.6rem" }}
+              />
               DEEPARZAK
             </span>
             <span className="spacer" />
@@ -30,6 +45,7 @@ export default function Home() {
       <div className="wrap" id="content" tabIndex={-1}>
         <div className="hero-band">
           <img
+            className="mark"
             src="/mark.png"
             alt="Deeparzak — a small rider holding the lines of a whole fleet of great beasts, from the one he rides to the ones already airborne"
             width="391"

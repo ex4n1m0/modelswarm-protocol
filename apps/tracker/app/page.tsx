@@ -4,8 +4,9 @@
 // went with it. Copy contract (the standing rules, kept): honest tense,
 // no engine or model-format names, no payments or credits, no live-status
 // pills; the first public download is named as what it is — not out yet.
-// The mark (public/fleet.svg) is the product's function: a fleet of
-// machines in formation, the lead tile lit.
+// The mark (public/mark.png) is the owner's own art, given 2026-12-19: one
+// small rider holding the lines of a whole fleet of great beasts — the
+// one he rides and the ones already airborne.
 
 export default function Home() {
   return (
@@ -16,7 +17,7 @@ export default function Home() {
         <div className="wrap">
           <nav aria-label="Site">
             <span className="brand">
-              <img src="/fleet.svg" alt="" width="22" height="22" style={{ verticalAlign: "-4px", marginRight: "0.5rem" }} />
+              <img src="/mark.png" alt="" width="39" height="22" style={{ verticalAlign: "-4px", marginRight: "0.5rem" }} />
               DEEPARZAK
             </span>
             <span className="spacer" />
@@ -29,9 +30,9 @@ export default function Home() {
       <div className="wrap" id="content" tabIndex={-1}>
         <div className="hero-band">
           <img
-            src="/fleet.svg"
-            alt="Deeparzak — three machines in a V formation, the lead one lit, linked by their chat"
-            width="220"
+            src="/mark.png"
+            alt="Deeparzak — a small rider holding the lines of a whole fleet of great beasts, from the one he rides to the ones already airborne"
+            width="391"
             height="220"
             style={{ display: "block", margin: "1.4rem auto 0" }}
           />

@@ -1,7 +1,8 @@
 // DeepClaw agent completions proxy (POST /account/agent/completions): the
 // signed-machine auth stack with a RAISED body cap (4 MiB), the strict
 // conversation schema (no client model/key/url), the durable per-account
-// daily spend cap taken BEFORE the paid upstream, and the Venice passthrough.
+// daily spend cap taken BEFORE the paid upstream, and the upstream
+// passthrough (the default, or env AGENT_UPSTREAM_URL + MODEL_ID).
 // Same rig as tests/account-heartbeat.test.ts: real route handlers with
 // Request objects against MemoryStore via makeRig; the upstream fetch is
 // mocked (vi.spyOn(globalThis, "fetch"), as in tests/hub.test.ts).
@@ -30,6 +31,7 @@ let ipCounter = 1;
 const savedKey = process.env.MODEL_API_KEY;
 const savedModelId = process.env.MODEL_ID;
 const savedLimit = process.env.AGENT_DAILY_LIMIT;
+const savedUpstream = process.env.AGENT_UPSTREAM_URL;
 // process.env's well-known keys are typed read-only; tests mutate anyway.
 const setEnv = (key: string, value: string | undefined) => {
   const env = process.env as Record<string, string | undefined>;
@@ -53,6 +55,7 @@ beforeEach(() => {
   setEnv("MODEL_API_KEY", "test-model-key");
   setEnv("MODEL_ID", undefined);
   setEnv("AGENT_DAILY_LIMIT", undefined);
+  setEnv("AGENT_UPSTREAM_URL", undefined);
   fetchCalls = [];
   // Default upstream: a valid completion. No test ever reaches the network.
   vi.spyOn(globalThis, "fetch").mockImplementation(async (url: unknown, init?: RequestInit) => {
@@ -66,6 +69,7 @@ afterEach(() => {
   setEnv("MODEL_API_KEY", savedKey);
   setEnv("MODEL_ID", savedModelId);
   setEnv("AGENT_DAILY_LIMIT", savedLimit);
+  setEnv("AGENT_UPSTREAM_URL", savedUpstream);
 });
 
 const nextIp = () => `198.51.100.${(ipCounter++ % 250) + 1}`;
@@ -348,6 +352,40 @@ describe("agent completions: upstream passthrough", () => {
     expect(sent.model).toBe("custom-model");
     expect(Object.keys(sent).sort()).toEqual(["messages", "model", "stream"]);
   });
+
+  it("AGENT_UPSTREAM_URL (https) + MODEL_ID -> the paid call goes to that URL", async () => {
+    const { m } = await boundMachine("agent-upstream-env");
+    setEnv("AGENT_UPSTREAM_URL", "https://api.example.test/v1/chat/completions");
+    setEnv("MODEL_ID", "glm-test");
+    expect((await agentCall(m, MIN_BODY)).status).toBe(200);
+    expect(fetchCalls).toHaveLength(1);
+    expect(fetchCalls[0]!.url).toBe("https://api.example.test/v1/chat/completions");
+    expect(forwardedBody().model).toBe("glm-test");
+  });
+
+  it("a custom upstream without MODEL_ID -> 503 model_not_configured, no call, no allowance burned", async () => {
+    const { acct, m } = await boundMachine("agent-upstream-no-model");
+    setEnv("AGENT_UPSTREAM_URL", "https://api.example.test/v1/chat/completions");
+    const res = await agentCall(m, MIN_BODY);
+    expect(res.status).toBe(503);
+    expect(await errCode(res)).toBe("model_not_configured");
+    expect(fetchCalls).toHaveLength(0);
+    const take = await rig.store.takeAgentAllowance(acct.userId, utcDayKey(rig.nowMs), AGENT_DAILY_LIMIT, rig.nowMs);
+    expect(take).toEqual({ ok: true, used: 1 });
+  });
+
+  it.each(["http://api.example.test/v1/chat/completions", "not a url", " "])(
+    "AGENT_UPSTREAM_URL %j is ignored — the default upstream is used",
+    async (bad) => {
+      const { m } = await boundMachine("agent-upstream-bad");
+      setEnv("AGENT_UPSTREAM_URL", bad);
+      expect((await agentCall(m, MIN_BODY)).status).toBe(200);
+      expect(fetchCalls).toHaveLength(1);
+      // The key never follows a non-https or unparsable value.
+      expect(fetchCalls[0]!.url).toBe(AGENT_UPSTREAM_URL);
+      expect(forwardedBody().model).toBe(AGENT_MODEL_ID);
+    },
+  );
 
   it("upstream non-OK -> 502 upstream_error (status logged, body never read)", async () => {
     const { m } = await boundMachine("agent-502");

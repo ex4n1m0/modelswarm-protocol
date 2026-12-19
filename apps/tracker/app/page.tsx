@@ -1,4 +1,4 @@
-// DeepFleet landing (ADR-020, 2026-12-19). The ModelSwarm landing that
+// Deeparzak landing (ADR-020, 2026-12-19). The ModelSwarm landing that
 // lived at this root is superseded — the MSP product's own surfaces stay
 // at their URLs (/reference, /api/*), and its census and download sections
 // went with it. Copy contract (the standing rules, kept): honest tense,
@@ -17,7 +17,7 @@ export default function Home() {
           <nav aria-label="Site">
             <span className="brand">
               <img src="/fleet.svg" alt="" width="22" height="22" style={{ verticalAlign: "-4px", marginRight: "0.5rem" }} />
-              DEEPFLEET
+              DEEPARZAK
             </span>
             <span className="spacer" />
             <a className="navlink" href="https://github.com/ex4n1m0/remote.deepflux.space">source</a>
@@ -30,14 +30,14 @@ export default function Home() {
         <div className="hero-band">
           <img
             src="/fleet.svg"
-            alt="DeepFleet — three machines in a V formation, the lead one lit, linked by their chat"
+            alt="Deeparzak — three machines in a V formation, the lead one lit, linked by their chat"
             width="220"
             height="220"
             style={{ display: "block", margin: "1.4rem auto 0" }}
           />
           <h1 style={{ marginTop: "1.2rem" }}>One agent. Every machine you own.</h1>
           <p>
-            DeepFleet puts an assistant on each machine of your account. Talk
+            Deeparzak puts an assistant on each machine of your account. Talk
             to the one where you are — it hands tasks to the others, and they
             answer through a chat the server never sees.
           </p>

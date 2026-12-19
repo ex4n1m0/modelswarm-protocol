@@ -2,12 +2,12 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-// ADR-020 (DeepFleet, 2026-12-19): the tracker project is the product's one
+// ADR-020 (Deeparzak, 2026-12-19): the tracker project is the product's one
 // address — this site and the account API under remote.deepflux.space (the
 // domain the owner kept; modelswarm.deepflux.space stays as the same
 // project's other alias).
 const SITE_URL = "https://remote.deepflux.space";
-const TITLE = "DeepFleet — one agent on every machine you own";
+const TITLE = "Deeparzak — one agent on every machine you own";
 const DESCRIPTION =
   "An assistant on each machine of your account: talk to the one where you are, " +
   "and it hands tasks to the others over an end-to-end chat the server never sees. " +
@@ -20,7 +20,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: SITE_URL,
-    siteName: "DeepFleet",
+    siteName: "Deeparzak",
     title: TITLE,
     description: DESCRIPTION,
   },

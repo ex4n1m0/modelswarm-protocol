@@ -127,7 +127,7 @@ export default function Home() {
         <p className="note" style={{ margin: "2.2rem 0 2rem" }}>
           remote.deepflux.space ·{" "}
           <a className="navlink" href="https://github.com/ex4n1m0/remote.deepflux.space">
-            the app and this site are open source
+            the app&apos;s and the site&apos;s source is on GitHub
           </a>
         </p>
       </div>

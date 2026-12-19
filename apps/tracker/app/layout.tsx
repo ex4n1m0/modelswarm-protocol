@@ -2,11 +2,16 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
 
-const SITE_URL = "https://modelswarm.deepflux.space";
-const TITLE = "ModelSwarm — Decentralized Cooperative Inference";
+// ADR-020 (Deeparzak, 2026-12-19): the tracker project is the product's one
+// address — this site and the account API under remote.deepflux.space (the
+// domain the owner kept; modelswarm.deepflux.space stays as the same
+// project's other alias).
+const SITE_URL = "https://remote.deepflux.space";
+const TITLE = "Deeparzak — one agent on every machine you own";
 const DESCRIPTION =
-  "Pool computers hosting verified models into cooperative swarms — faster or better answers from many peers, " +
-  "later mixed-model deliberation. Host to participate; no credits, no payments.";
+  "An assistant on each machine of your account: talk to the one where you are, " +
+  "and it hands tasks to the others over an end-to-end chat the server never sees. " +
+  "One model, no API key to paste.";
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -15,23 +20,14 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     url: SITE_URL,
-    siteName: "ModelSwarm",
+    siteName: "Deeparzak",
     title: TITLE,
     description: DESCRIPTION,
-    images: [
-      {
-        url: "/hero.png",
-        width: 1672,
-        height: 941,
-        alt: "ModelSwarm — a glowing network of peer nodes converging into a central verification tree above a laptop",
-      },
-    ],
   },
   twitter: {
-    card: "summary_large_image",
+    card: "summary",
     title: TITLE,
     description: DESCRIPTION,
-    images: ["/hero.png"],
   },
 };
 

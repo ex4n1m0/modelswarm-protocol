@@ -25,7 +25,9 @@ modelswarm.deepflux.space you can create it").
 - **`ADMIN_TOKEN` set (production)** — admin endpoints active; verified
   live (no token → 403; valid token + invalid body → 400 `invalid_body`).
   Owner holds the token; rotate via `vercel env remove/add` + redeploy.
-- **`DATABASE_URL` set (production)** → Neon Postgres 16, dedicated branch
+- **`DATABASE_URL` set (production)** — *what follows is the state until
+  2026-12-18; that Neon project was deleted, see "Deeparzak (2026-12-19)"
+  below for where the database is now* → Neon Postgres 16, dedicated branch
   `modelswarm` of project `curly-wildflower-86321930` (Vercel-managed Neon
   org — direct project creation is API-restricted; an isolated branch +
   fresh empty `modelswarm` database avoids copy-on-write inheritance from
@@ -35,6 +37,44 @@ modelswarm.deepflux.space you can create it").
   health 200, catalog signature verifies against the pinned key, admin
   token live. The connection string (contains a password) lives only in
   Vercel env — never in this repo.
+
+## Deeparzak (2026-12-19) — where things are now
+
+The tracker is Deeparzak's site and account server (ADR-020 in the app
+repo `remote.deepflux.space`): the landing at `/`, the account API under
+`/api/v1/account/*`, the model proxy, and the desktop app's release files
+(`public/latest.json` and `public/download/`). The MSP product's own
+routes (`/reference`, `/verify`, `/api/v1/*`, `/downloads/latest.json`)
+stay as they were.
+
+- **Database.** `DATABASE_URL` (Production) now names the database
+  `deeparzak` in Neon project `gentle-base-65643313` (endpoint
+  `ep-divine-tree`, aws-us-east-1) — the project the OnlyHumans site
+  uses — on its pooled endpoint, with OnlyHumans' own `neondb_owner`
+  role. The tracker's tables live in the `deeparzak` database only.
+  Why it moved: the previous database was the `modelswarm` branch of Neon
+  project `curly-wildflower-86321930` (`neon-red-garden`), deleted on
+  2026-12-18 in a billing cleanup — its test accounts went with it. The
+  owner chose the OnlyHumans project the next day over a second Neon
+  subscription. **Deleting that Neon project, or rotating its password,
+  takes Deeparzak's accounts with it** — this note is what a cleanup has
+  to find. All sixteen migrations were applied to the empty database
+  from a developer machine first (`npm run db:migrate`); the deploy's own
+  migration step then finds them applied.
+- **Model proxy.** `MODEL_API_KEY` (Production) is the Venice key the
+  OnlyHumans site uses (owner: "use the same key"). Vercel stores it as a
+  Sensitive secret, which cannot be copied between projects through the
+  API; it was set from the OnlyHumans checkout's local env file.
+  `MODEL_ID` and `AGENT_DAILY_LIMIT` are unset: the code's defaults apply
+  (`deepseek-v4-1-flash-uncensored`, 300 completions per account per day).
+- **The pause of 2026-12-18.** This project and `remote-signaling` were
+  replaced by static "ModelSwarm — Paused" pages in that cleanup. A deploy
+  of this branch ends the pause for the tracker, which Deeparzak needs.
+  `remote-signaling` stays paused: the Deeparzak app does not use it.
+- **`remote.deepflux.space`** moves from the `remote-landing` project to
+  this one, so a single address serves the site, the download and the
+  app's update manifest (`DEFAULT_MANIFEST_URL` in the app).
+  `modelswarm.deepflux.space` stays as this project's other alias.
 
 ## To reach production grade (owner actions)
 

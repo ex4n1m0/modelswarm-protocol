@@ -1,74 +1,84 @@
-// Landing page copy contract (2026-10-11 second revision, owner directive:
-// "no one uses today's solution, the client is not hosted on the website —
-// remove old-plan references, focus on the future plan, 10x less text"):
-// - future-focused copy only: swarms, cooperation, accuracy, mixed models
-// - no live/status labels, no client/download references, no "today" hedges
-//   (honesty rides on tense + the engage/fallback note, not status pills)
-// - dev-facing surfaces stay: API table, status/catalog links, online badge
-// - no payments/credits surface (AGENTS.md constraint 8)
-// - copy never names the inference engine or model-file format — the H2 meta
-//   test's source scan covers app/ marketing copy too
-// - installers remain available at their direct /api/download/<file> URLs
-//   (2026-10-12 revision, owner directive "release to the website, I will
-//   get people to test it": a minimal honest download section is restored
-//   below — same copy rules apply: no engine/format names, honest tense)
-// - 2026-10-12 owner directive "move the live swarm census to the top": the
-//   census is the first section under the lede (before "How it works")
-// - 2026-10-15 visual redesign (visual layer only): dark-navy palette
-//   (#080C14 page / #111927 surfaces / cyan #38D9F5 accent), sans body with
-//   mono reserved for labels/code, restyled header/tables/footer, skip link.
-//   Download URLs, the online-badge/census script and its DOM ids
-//   (online-badge, census-body) are unchanged on every retarget.
-// - 2026-10-17 usability pass (owner directive "improve so that it is much
-//   easier to understand and to use"): the shared design system moved to
-//   app/globals.css (fixes /reference, which referenced these classes but
-//   rendered browser-default — dark on dark); a REAL visible h1 + subhead +
-//   CTA band under the hero artwork (the only headline was baked into the
-//   image and the only CTA was a small nav button); a "How it works" section
-//   (three honest steps, present tense for what ships today) AFTER the
-//   census; downloads restyled as OS-labeled buttons with Windows primary;
-//   census gains a 4 s honest fallback so a stalled fetch shows "census
-//   unavailable" instead of "loading…" forever. Same copy rules apply:
-//   honest tense, no engine/format names, no payments/credits, census first
-//   under the lede, ids online-badge/census-body preserved.
+// Deeparzak landing (ADR-020, 2026-12-19). The ModelSwarm landing that
+// lived at this root is superseded — the MSP product's own surfaces stay
+// at their URLs (/reference, /api/*), and its census and download sections
+// went with it. Copy contract (the standing rules, kept): honest tense,
+// no engine or model-format names, no payments or credits, no live-status
+// pills; the download's version, size and file are read from
+// public/latest.json — the same manifest the app's updater reads — so the
+// page cannot drift from what is published.
+// The mark (public/mark.png) is the owner's own art, given 2026-12-19: one
+// small rider holding the lines of a whole fleet of great beasts — the
+// one he rides and the ones already airborne. The page wears the mark's own
+// colors — the `.dz` scope in globals.css holds that palette.
 
-// Presets + the tracker API table moved to /reference (owner directive
-// 2026-10-17: keep the main page minimal).
+import type { Viewport } from "next";
+import manifest from "../public/latest.json";
+
+// A phone's browser bar takes the paper too.
+export const viewport: Viewport = { themeColor: "#EAE2D4" };
 
 export default function Home() {
   return (
-    <main>
+    <main className="dz">
       <a className="skip" href="#content">Skip to content</a>
 
       <div className="top">
         <div className="wrap">
           <nav aria-label="Site">
-            <span className="brand">MSP//HUB</span>
-            <span className="badge" title="Tracker status: check /api/v1/health">TRACKER LIVE</span>
-            <span className="badge" id="online-badge" title="Peers with a live lease right now (GET /api/v1/stats)" style={{ borderColor: "rgba(127, 224, 184, 0.45)", background: "rgba(127, 224, 184, 0.08)", color: "#7FE0B8" }}>… online</span>
+            <span className="brand">
+              {/* The drawing only (object-fit crops the empty paper around
+                  it): the page is the art's paper now, so the margins were
+                  doing nothing but shrinking it. */}
+              <img
+                src="/mark.png"
+                alt=""
+                width="64"
+                height="22"
+                style={{ objectFit: "cover", objectPosition: "50% 46%", verticalAlign: "-5px", marginRight: "0.6rem" }}
+              />
+              DEEPARZAK
+            </span>
             <span className="spacer" />
-            <a className="navlink" href="/reference">reference</a>
-            <a className="navlink" href="/api/v1/health">status</a>
-            <a className="navlink" href="/api/v1/catalog">catalog</a>
-            <a className="navlink" href="https://github.com/ex4n1m0/modelswarm-protocol" aria-label="ModelSwarm Protocol source code on GitHub">github</a>
-            <a className="btn" href="#get">Get started</a>
+            <a className="navlink" href="https://github.com/ex4n1m0/remote.deepflux.space">source</a>
+            <a className="btn" href="#how">Get started</a>
           </nav>
         </div>
-
-        {/* The hero artwork carries its own title lockup; there is no text
-            band below it (owner directive 2026-10-18) — the artwork alt
-            text is the page's readable title. */}
-        <img
-          src="/hero.png"
-          alt="ModelSwarm — Decentralized Cooperative Inference Protocol: a glowing network of peer nodes converging into a central verification tree above a laptop"
-          className="hero"
-          width={1672}
-          height={941}
-        />
       </div>
 
       <div className="wrap" id="content" tabIndex={-1}>
-        <section id="how" aria-labelledby="how-heading">
+        <div className="hero-band">
+          <img
+            className="mark"
+            src="/mark.png"
+            alt="Deeparzak — a small rider holding the lines of a whole fleet of great beasts, from the one he rides to the ones already airborne"
+            width="391"
+            height="220"
+            style={{ display: "block", margin: "1.4rem auto 0" }}
+          />
+          <h1 style={{ marginTop: "1.2rem" }}>One agent. Every machine you own.</h1>
+          <p>
+            Deeparzak puts an assistant on each machine of your account. Talk
+            to the one where you are — it hands tasks to the others, and they
+            answer through a chat the server never sees.
+          </p>
+          <div className="cta-row">
+            <a className="btn" href={manifest.url}>
+              Download for Windows
+            </a>
+            <a className="btn ghost" href="#how">
+              How it works
+            </a>
+            <a className="btn ghost" href="https://github.com/ex4n1m0/remote.deepflux.space">
+              Read the source
+            </a>
+          </div>
+          <p className="note" style={{ margin: "0.8rem auto 0" }}>
+            Version {manifest.version} · {(Math.round(manifest.size_bytes / 104_857.6) / 10).toFixed(1)} MB · 64-bit
+            Windows
+          </p>
+        </div>
+
+        <section id="how" aria-labelledby="how-heading" style={{ marginTop: "2.2rem" }}>
           <h2 id="how-heading">How it works</h2>
           <p className="note" style={{ margin: "0.3rem 0 1rem" }}>
             Hover a step — or tap it — to see its details.
@@ -76,132 +86,50 @@ export default function Home() {
           <div className="steps">
             <div className="step" tabIndex={0}>
               <span className="n">STEP 1</span>
-              <h3>Install the app</h3>
+              <h3>Install on each machine</h3>
               <p>
-                Download for Windows, macOS, or Linux. From then on the
-                app verifies and installs its own updates — this is the
-                last manual download.
+                Download it from this page and run it on every machine you
+                want in the fleet. Each install updates itself from this
+                site.
               </p>
             </div>
             <div className="step" tabIndex={0}>
               <span className="n">STEP 2</span>
-              <h3>Join the Swarm</h3>
+              <h3>Sign in once per machine</h3>
               <p>
-                Pick from the hardware-recommended models list and press
-                Join to download and host it locally, or use your provider
-                key to serve a cloud model. Either way, your machine counts
-                as one peer.
+                Create your account on the app&apos;s first screen. Every
+                machine that signs in with it appears in your list — no
+                pairing codes, no room words.
               </p>
             </div>
             <div className="step" tabIndex={0}>
               <span className="n">STEP 3</span>
-              <h3>Ask anything</h3>
+              <h3>Ask — and let it delegate</h3>
               <p>
-                Chat in the app or through the local API on the same
-                machine. You get responses from the Swarm.
+                Type to the assistant where you are. It can hand a task to
+                another machine&apos;s agent when you&apos;ve turned that
+                machine&apos;s <b>Agent Listens</b> switch on — off by
+                default, yours to flip.
               </p>
             </div>
           </div>
         </section>
 
-        <section id="get" aria-labelledby="get-heading">
-          <h2 id="get-heading">Desktop app</h2>
-          <div className="rule">
-            <b>v0.2.42</b>
-            <div className="dl-grid">
-              <a className="dl" href="/api/download/ModelSwarm-Setup-0.2.42-windows-x64.exe">
-                <span className="os">Windows</span>
-                <span className="fmt">installer · .exe · x64</span>
-              </a>
-              <a className="dl" href="/api/download/ModelSwarm-0.2.42-macos-arm64.dmg">
-                <span className="os">macOS</span>
-                <span className="fmt">Apple Silicon · .dmg</span>
-              </a>
-              <a className="dl" href="/api/download/ModelSwarm-0.2.42-linux-amd64.deb">
-                <span className="os">Linux</span>
-                <span className="fmt">.deb · amd64</span>
-              </a>
-              <a className="dl" href="/api/download/ModelSwarm-0.2.42-linux-amd64.AppImage">
-                <span className="os">Linux</span>
-                <span className="fmt">AppImage · self-updating</span>
-              </a>
-            </div>
-            <p className="note" id="clients-served" style={{ marginTop: "0.6rem" }}>
-              &nbsp;
-            </p>
-          </div>
-        </section>
+        <div className="rule" style={{ margin: "2.2rem 0 0" }}>
+          <b>What the site holds, and what it never sees.</b>
+          <ul>
+            <li>One model, the site&apos;s key — you never paste an API key, and each account has a daily cap.</li>
+            <li>The machine-to-machine chat is end-to-end encrypted: the server relays it, it cannot read it.</li>
+            <li>A machine takes a task only while its person allows it — the Agent Listens switch on the sending side, and each machine&apos;s own consent underneath.</li>
+          </ul>
+        </div>
 
-        <section id="census" aria-labelledby="census-heading">
-          <h2 id="census-heading">Live swarm census</h2>
-          <div className="rule">
-            <span id="census-body" style={{ fontSize: "0.95rem" }}>
-              loading…
-            </span>
-            <p className="note" id="peers-count" style={{ marginTop: "0.6rem" }}>
-              &nbsp;
-            </p>
-          </div>
-        </section>
-
-          <script
-          dangerouslySetInnerHTML={{
-            __html: `
-(async () => {
-  const badge = document.getElementById('online-badge');
-  const census = document.getElementById('census-body');
-  // Honest fallback: if the first poll has not landed within 4 s, say so
-  // instead of showing "loading…" forever (a late success still replaces
-  // this on arrival — the 30 s refresh keeps running either way).
-  setTimeout(() => {
-    if (census.textContent === 'loading…') census.textContent = 'census unavailable — still trying…';
-    if (badge.textContent === '… online') badge.textContent = '— online';
-  }, 4000);
-  const update = async () => {
-    let peersOnline;
-    try {
-      const r = await fetch('/api/v1/stats');
-      if (!r.ok) throw 0;
-      ({ peersOnline, clientsServed } = await r.json());
-      badge.textContent = peersOnline + (peersOnline === 1 ? ' peer online' : ' peers online');
-      const peersCount = document.getElementById('peers-count');
-      if (peersCount && Number.isFinite(peersOnline)) {
-        peersCount.textContent = peersOnline + (peersOnline === 1 ? ' peer' : ' peers');
-      }
-      const served = document.getElementById('clients-served');
-      if (served && Number.isFinite(clientsServed)) {
-        served.textContent = clientsServed + (clientsServed === 1 ? ' download' : ' downloads');
-      }
-    } catch { badge.textContent = '— online'; }
-    try {
-      const [s, c] = await Promise.all([fetch('/api/v1/stats'), fetch('/api/v1/catalog')]);
-      if (!s.ok || !c.ok) throw 0;
-      const stats = await s.json();
-      const cat = await c.json();
-      const names = new Map(
-        (cat.models || cat.profiles || []).map((m) => [m.profile_id, m.display_name]),
-      );
-      const rows = (stats.models || [])
-        .map((row) => ({ name: names.get(row.profileId) || row.profileId.slice(0, 18) + '…', peers: row.peers }))
-        .sort((a, b) => b.peers - a.peers || a.name.localeCompare(b.name));
-      if (!rows.length) {
-        census.textContent = 'No peers hosting yet — install the app and start hosting to be the first.';
-      } else {
-        census.replaceChildren(
-          ...rows.map((row) => {
-            const el = document.createElement('span');
-            el.textContent = row.name + ' · ' + row.peers + (row.peers === 1 ? ' peer' : ' peers');
-            el.style.cssText = 'display:inline-block;margin:0 0.6rem 0.4rem 0;padding:0.2rem 0.7rem;border:1px solid rgba(56,217,245,0.35);background:transparent;border-radius:999px;font-size:0.9rem;white-space:nowrap;color:#DCE6F5;';
-            return el;
-          }),
-        );
-      }
-    } catch { census.textContent = 'census unavailable'; }
-  };
-  await update(); setInterval(update, 30000);
-})();`,
-          }}
-        />
+        <p className="note" style={{ margin: "2.2rem 0 2rem" }}>
+          remote.deepflux.space ·{" "}
+          <a className="navlink" href="https://github.com/ex4n1m0/remote.deepflux.space">
+            the app and this site are open source
+          </a>
+        </p>
       </div>
     </main>
   );

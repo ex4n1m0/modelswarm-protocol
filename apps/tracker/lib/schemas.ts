@@ -434,3 +434,46 @@ export const AdminAccountResetSchema = z
     newPassword: z.string().min(10).max(128),
   })
   .strict();
+
+// -- DeepClaw agent completions proxy (POST /account/agent/completions) ------
+// The public app's agent turn: OpenAI-style messages (string content, or an
+// array of content parts for vision), optional function-calling tools, and an
+// optional output-token bound. The SERVER injects the model id and the paid
+// upstream key — the client sends neither, nor a provider url or any other
+// inference knob: the top level is .strict(), so model / api_key / url /
+// stream / temperature and every other unlisted field are 400 invalid_body.
+// Message and tool objects PASS THROUGH unknown keys (the OpenAI wire carries
+// fields this schema does not enumerate — tool_calls, tool_call_id, name,
+// refusal, ...); only the outer shape and the array lengths are bounded. The
+// 4 MiB body cap (AGENT_MAX_BODY_BYTES) is the real ceiling.
+
+const AgentMessageSchema = z
+  .object({
+    // Bounded string, not an enum: the role vocabulary is the upstream's
+    // (system/user/assistant/tool/...), not a frozen MSP one.
+    role: z.string().min(1).max(32),
+    // null: an assistant turn that only calls tools. Array: vision content
+    // parts (text / image_url), forwarded verbatim. Absent: passthrough keys
+    // only (e.g. a bare tool_calls turn).
+    content: z.union([z.string(), z.array(z.unknown()), z.null()]).optional(),
+  })
+  .passthrough();
+
+const AgentToolSchema = z
+  .object({
+    type: z.literal("function"),
+    function: z
+      .object({
+        name: z.string().min(1).max(256),
+      })
+      .passthrough(),
+  })
+  .passthrough();
+
+export const AgentCompletionsSchema = z
+  .object({
+    messages: z.array(AgentMessageSchema).min(1).max(512),
+    tools: z.array(AgentToolSchema).max(64).optional(),
+    max_tokens: z.number().int().min(1).max(8192).optional(),
+  })
+  .strict();

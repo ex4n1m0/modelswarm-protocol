@@ -24,7 +24,11 @@ export type ErrorCode =
   | "signup_closed"
   | "already_bound"
   | "already_claimed"
-  | "unknown_machine";
+  | "unknown_machine"
+  // Additive (DeepClaw agent completions proxy): the paid-upstream conditions
+  // no msp-v1 code covered. Every pre-existing code keeps its frozen status.
+  | "model_not_configured"
+  | "upstream_error";
 
 /** Frozen mapping (msp-v1 §3.4). unknown_profile is 404 on public catalog
  * reads and 400 on request-body validation; call sites pick explicitly. */
@@ -52,6 +56,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   already_bound: 409,
   already_claimed: 409,
   unknown_machine: 404,
+  model_not_configured: 503,
+  upstream_error: 502,
 };
 
 export interface JsonErrorBody {

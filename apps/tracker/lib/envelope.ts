@@ -99,6 +99,11 @@ export type VerifyOutcome =
 export interface VerifyOptions {
   /** Peer endpoints require X-MSP-Session; device/complete does not. */
   sessionRequired: boolean;
+  /** Step-1 size cap. Defaults to the frozen 64 KiB (msp-v1 §3) — every
+   *  pre-existing caller keeps it. The agent completions proxy raises it
+   *  (AGENT_MAX_BODY_BYTES): an agent turn carries message history, tool
+   *  specs and base64 screenshots, which exceed 64 KiB by design. */
+  maxBodyBytes?: number;
 }
 
 /**
@@ -115,8 +120,9 @@ export async function verifySignedRequest(
   const ip = clientIpOf(req);
 
   // -- 1. size cap (first, always) -------------------------------------------
-  if (Buffer.byteLength(rawBody, "utf8") > MAX_BODY_BYTES) {
-    return fail(413, "payload_too_large", "request body exceeds 64 KiB");
+  const cap = opts.maxBodyBytes ?? MAX_BODY_BYTES;
+  if (Buffer.byteLength(rawBody, "utf8") > cap) {
+    return { ok: false, response: tooLarge(cap) };
   }
 
   // -- 2. auth/session --------------------------------------------------------
@@ -222,18 +228,33 @@ export interface BodyRead {
   text: string;
 }
 
-/** Read the body under the 64 KiB cap. Returns a 413 Response on overflow. */
-export async function readBody(req: Request): Promise<BodyRead | { ok: false; response: Response }> {
+/** 413 for a body over `cap`. The frozen 64 KiB message is kept verbatim at
+ *  the default cap (every pre-existing route's response is unchanged); a
+ *  raised cap names its own byte ceiling. */
+function tooLarge(cap: number): Response {
+  return jsonError(
+    413,
+    "payload_too_large",
+    cap === MAX_BODY_BYTES ? "request body exceeds 64 KiB" : `request body exceeds ${cap} bytes`,
+  );
+}
+
+/** Read the body under the size cap (default: the frozen 64 KiB; the agent
+ *  proxy passes AGENT_MAX_BODY_BYTES). Returns a 413 Response on overflow. */
+export async function readBody(
+  req: Request,
+  maxBytes: number = MAX_BODY_BYTES,
+): Promise<BodyRead | { ok: false; response: Response }> {
   const declared = req.headers.get("content-length");
   if (declared !== null) {
     const value = Number.parseInt(declared, 10);
-    if (Number.isFinite(value) && value > MAX_BODY_BYTES) {
-      return { ok: false, response: jsonError(413, "payload_too_large", "request body exceeds 64 KiB") };
+    if (Number.isFinite(value) && value > maxBytes) {
+      return { ok: false, response: tooLarge(maxBytes) };
     }
   }
   const text = await req.text();
-  if (Buffer.byteLength(text, "utf8") > MAX_BODY_BYTES) {
-    return { ok: false, response: jsonError(413, "payload_too_large", "request body exceeds 64 KiB") };
+  if (Buffer.byteLength(text, "utf8") > maxBytes) {
+    return { ok: false, response: tooLarge(maxBytes) };
   }
   return { ok: true, text };
 }

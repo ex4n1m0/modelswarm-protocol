@@ -52,6 +52,13 @@ apps/tracker/public/downloads/latest.json
 # release-train local staging workdir (downloaded artifacts + sigs); never committed
 /downloads/
 
+# Deeparzak desktop (the ADR-008 updater; served at remote.deepflux.space since
+# that domain moved to this project, 2026-12-19): same rule — installers are
+# deploy-time artifacts, never tracked. public/latest.json IS tracked: it is the
+# published update contract every installed client reads.
+apps/tracker/public/download/*.exe
+apps/tracker/public/download/*.zip
+
 # Staged pinned engine (installer/stage-engine-windows.mjs or CI); never committed
 crates/modelswarm-desktop/engine/
 # Staged GPU engine variant (ADR-024); never committed

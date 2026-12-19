@@ -3,13 +3,16 @@
 // at their URLs (/reference, /api/*), and its census and download sections
 // went with it. Copy contract (the standing rules, kept): honest tense,
 // no engine or model-format names, no payments or credits, no live-status
-// pills; the first public download is named as what it is — not out yet.
+// pills; the download's version, size and file are read from
+// public/latest.json — the same manifest the app's updater reads — so the
+// page cannot drift from what is published.
 // The mark (public/mark.png) is the owner's own art, given 2026-12-19: one
 // small rider holding the lines of a whole fleet of great beasts — the
 // one he rides and the ones already airborne. The page wears the mark's own
 // colors — the `.dz` scope in globals.css holds that palette.
 
 import type { Viewport } from "next";
+import manifest from "../public/latest.json";
 
 // A phone's browser bar takes the paper too.
 export const viewport: Viewport = { themeColor: "#EAE2D4" };
@@ -59,9 +62,20 @@ export default function Home() {
             answer through a chat the server never sees.
           </p>
           <div className="cta-row">
-            <a className="btn" href="#how">How it works</a>
-            <a className="btn ghost" href="https://github.com/ex4n1m0/remote.deepflux.space">Read the source</a>
+            <a className="btn" href={manifest.url}>
+              Download for Windows
+            </a>
+            <a className="btn ghost" href="#how">
+              How it works
+            </a>
+            <a className="btn ghost" href="https://github.com/ex4n1m0/remote.deepflux.space">
+              Read the source
+            </a>
           </div>
+          <p className="note" style={{ margin: "0.8rem auto 0" }}>
+            Version {manifest.version} · {(Math.round(manifest.size_bytes / 104_857.6) / 10).toFixed(1)} MB · 64-bit
+            Windows
+          </p>
         </div>
 
         <section id="how" aria-labelledby="how-heading" style={{ marginTop: "2.2rem" }}>
@@ -74,9 +88,9 @@ export default function Home() {
               <span className="n">STEP 1</span>
               <h3>Install on each machine</h3>
               <p>
-                A Windows app for every machine you want in the fleet. The
-                first public download arrives with the release — from then
-                on each install updates itself from this site.
+                Download it from this page and run it on every machine you
+                want in the fleet. Each install updates itself from this
+                site.
               </p>
             </div>
             <div className="step" tabIndex={0}>

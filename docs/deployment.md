@@ -75,6 +75,15 @@ stay as they were.
   this one, so a single address serves the site, the download and the
   app's update manifest (`DEFAULT_MANIFEST_URL` in the app).
   `modelswarm.deepflux.space` stays as this project's other alias.
+- **The old installers are not served.** `download/Remote-Desktop-0.15.3-x64-setup.exe`
+  (the last Remote Desktop release) and the DeepMulti kit zip were carried
+  over on 2026-12-19 for a link on deepflux.space that its owner had
+  already removed (`94be553` there). Neither is served since that evening:
+  by the pre-ADR-020 design (ADR-010) that installer embeds a provider key,
+  so it has no business staying public now that nothing links it. An
+  installed 0.15.3 updates through `latest.json` and never needs the file.
+  The copies in the app repo's `apps/landing/download/` are the source if
+  it ever has to go back.
 
 ## To reach production grade (owner actions)
 

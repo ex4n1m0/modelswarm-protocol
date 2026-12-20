@@ -1,9 +1,9 @@
 {
   "product": "remote-desktop",
-  "version": "0.16.4",
-  "url": "https://remote.deepflux.space/api/download/Deeparzak-0.16.4-x64-setup.exe",
-  "sha256_hex": "7e5b2833e20ec4732127c35460fe27e00866de5abcd7626a58024d8bd93638f5",
-  "size_bytes": 7034842,
-  "notes": "Deeparzak 0.16.4: the Help menu's dead \"Open website\" item is gone (it opened nothing inside the app), the one-item Advanced category is folded into a single Settings dialog with the account block in it, and Only Humans Chat has a Clear button for the lines its window shows. It carries everything of 0.16.3: the app talks to the site at its own address (remote.deepflux.space), the agent is Arzak, the human chat is Only Humans Chat, the divider follows the pointer from its first pixel, the light theme in the website's colors with the dark one under Config — and of 0.16.1: 69 tools for the agent, and the stop key (Esc pressed 3 times).",
+  "version": "0.16.5",
+  "url": "https://remote.deepflux.space/api/download/Deeparzak-0.16.5-x64-setup.exe",
+  "sha256_hex": "06e34e3fa94ff22c3b21a5f950307d794f666ad325ffcc3d468820600fcafc0b",
+  "size_bytes": 7035726,
+  "notes": "Deeparzak 0.16.5: a machine's display name set in Settings now shows everywhere — in the machines list on every machine of the account and in Only Humans Chat (before it stayed on its own machine; a name already typed lands by itself after this update). The agent's 'download sites' setting and its per-download question are gone: downloads run like every other tool. The Config dialog reads the settings again as it opens. It carries everything of 0.16.4: one Settings dialog, and the Clear button on Only Humans Chat; of 0.16.3: the app talks to the site at remote.deepflux.space, the agent is Arzak, the divider follows the pointer from its first pixel; of 0.16.2: the light theme by default, the dark one under Config; and of 0.16.1: 69 tools for the agent, and the stop key (Esc pressed 3 times).",
   "published_at": "2026-12-20"
 }

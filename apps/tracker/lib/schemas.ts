@@ -11,6 +11,7 @@
 // golden-vector gate (scripts/validate-vectors.mjs via catalog/schema-v2.json).
 
 import { z } from "zod";
+import { AGENT_MAX_TOOLS } from "@/lib/constants";
 
 const Hex32 = z.string().regex(/^[0-9a-f]{64}$/, "64 lowercase hex chars");
 const ProfileId = z.string().regex(/^msp1:[0-9a-f]{64}$/, "msp1:<64 hex>");
@@ -495,7 +496,7 @@ const AgentToolSchema = z
 export const AgentCompletionsSchema = z
   .object({
     messages: z.array(AgentMessageSchema).min(1).max(512),
-    tools: z.array(AgentToolSchema).max(64).optional(),
+    tools: z.array(AgentToolSchema).max(AGENT_MAX_TOOLS).optional(),
     max_tokens: z.number().int().min(1).max(8192).optional(),
   })
   .strict();

@@ -17,6 +17,7 @@ import * as claimConfirmRoute from "@/app/api/v1/auth/device/claim-confirm/route
 import {
   AGENT_DAILY_LIMIT,
   AGENT_MAX_BODY_BYTES,
+  AGENT_MAX_TOOLS,
   AGENT_MODEL_ID,
   AGENT_UPSTREAM_URL,
 } from "@/lib/constants";
@@ -218,6 +219,21 @@ describe("agent completions: auth + schema gates", () => {
       expect(await errCode(res)).toBe("invalid_body");
     }
     expect(fetchCalls).toHaveLength(0);
+  });
+
+  it("a tool list of AGENT_MAX_TOOLS is accepted; one more -> 400 invalid_body, upstream never called", async () => {
+    const { m } = await boundMachine("agent-tools-cap");
+    const toolAt = (i: number) => ({ type: "function", function: { name: `tool_${i}`, description: "x", parameters: { type: "object", properties: {} } } });
+    const full = Array.from({ length: AGENT_MAX_TOOLS }, (_, i) => toolAt(i));
+    // Deeparzak 0.16.1 (69 tools) was refused under the old bound of 64.
+    expect(full.length).toBeGreaterThan(69);
+    const ok = await agentCall(m, { ...MIN_BODY, tools: full });
+    expect(ok.status).toBe(200);
+    expect(forwardedBody().tools).toEqual(full);
+    const over = await agentCall(m, { ...MIN_BODY, tools: [...full, toolAt(AGENT_MAX_TOOLS)] });
+    expect(over.status).toBe(400);
+    expect(await errCode(over)).toBe("invalid_body");
+    expect(fetchCalls).toHaveLength(1);
   });
 
   it("enrolled but unbound -> 404 unknown_machine; revoked -> 404 too", async () => {

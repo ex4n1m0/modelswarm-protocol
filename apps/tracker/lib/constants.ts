@@ -104,6 +104,13 @@ export const DEFAULT_FAIR_WEIGHT_T3 = 5;
  *  screenshots. 4 MiB is the real ceiling; the schema bounds array lengths. */
 export const AGENT_MAX_BODY_BYTES = 4 * 1024 * 1024;
 
+/** Tool definitions one agent turn may carry (the completions body's `tools`
+ *  array): a sanity bound, not the security ceiling — that is the body cap.
+ *  Raised 64 -> 128 on 2026-12-20: Deeparzak 0.16.1 advertises 69 tools, and
+ *  the old bound refused every turn of that release (one schema issue, before
+ *  the model was ever asked). */
+export const AGENT_MAX_TOOLS = 128;
+
 /** Per-account per-UTC-day completion allowance (env AGENT_DAILY_LIMIT
  *  overrides; missing or non-positive falls back to this default). Durable
  *  in agent_allowance (migration 0016) — the in-memory per-minute limiter

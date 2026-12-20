@@ -538,6 +538,9 @@ export interface TrackerStore {
   createAccountUser(rec: AccountUserRecord): Promise<void>;
   getAccountUserByName(userName: string): Promise<AccountUserRecord | null>;
   getAccountUserById(userId: string): Promise<AccountUserRecord | null>;
+  /** Public counter for the landing page: total account users, nothing
+   *  else — no names, no ids, no timestamps cross this call. */
+  countAccounts(): Promise<number>;
   /** Admin password reset: swap the hash AND delete every user_sessions
    *  row of that user — a reset that left a stolen 30-day cookie alive
    *  would defeat its purpose. False when the user is unknown. */
@@ -1462,6 +1465,10 @@ export class MemoryStore implements TrackerStore {
     }
     this.accountUsers.set(rec.userId, { ...rec });
     this.accountUsersByName.set(rec.userName, rec.userId);
+  }
+
+  async countAccounts(): Promise<number> {
+    return this.accountUsers.size;
   }
 
   async getAccountUserByName(userName: string): Promise<AccountUserRecord | null> {
@@ -2967,6 +2974,11 @@ export class PgStore implements TrackerStore {
        VALUES ($1, $2, $3, $4, $5)`,
       [rec.userId, rec.userName, rec.passwordHash, rec.displayName, PgStore.iso(rec.createdAt)],
     );
+  }
+
+  async countAccounts(): Promise<number> {
+    const rows = await this.query(`SELECT count(*) AS n FROM account_users`, []);
+    return Number((rows[0] as { n: string | number }).n);
   }
 
   async getAccountUserByName(userName: string): Promise<AccountUserRecord | null> {

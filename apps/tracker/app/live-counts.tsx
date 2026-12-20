@@ -1,0 +1,40 @@
+"use client";
+// The landing's live counters (owner directive 2026-12-20): real numbers
+// from /api/v1/stats — every download through the counted route (a site
+// click or the app's own update) and the account count. Nothing renders
+// until an answer arrives, so the page never claims a number it could
+// not read; a failed fetch leaves the line quietly absent.
+
+import { useEffect, useState } from "react";
+
+export function LiveCounts() {
+  const [counts, setCounts] = useState<{ downloadsTotal: number; accounts: number } | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetch("/api/v1/stats")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((body: { downloadsTotal?: unknown; accounts?: unknown } | null) => {
+        if (
+          alive &&
+          body &&
+          typeof body.downloadsTotal === "number" &&
+          typeof body.accounts === "number"
+        ) {
+          setCounts({ downloadsTotal: body.downloadsTotal, accounts: body.accounts });
+        }
+      })
+      .catch(() => {
+        /* the line simply stays absent */
+      });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!counts) return null;
+  return (
+    <p className="note" style={{ margin: "0.35rem auto 0" }}>
+      {counts.downloadsTotal} download{counts.downloadsTotal === 1 ? "" : "s"} to date — site
+      clicks and in-app updates alike · {counts.accounts} account{counts.accounts === 1 ? "" : "s"}
+    </p>
+  );
+}

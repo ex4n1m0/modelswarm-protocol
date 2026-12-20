@@ -14,12 +14,40 @@ const stats = async () =>
   (await (await statsRoute.GET(new Request("http://tracker.local/api/v1/stats"))).json()) as {
     peersOnline: number;
     models: { profileId: string; peers: number }[];
+    downloadsTotal: number;
+    accounts: number;
   };
 const count = () => stats().then((s) => s.peersOnline);
 
 describe("I1 GET /api/v1/stats", () => {
   it("counts zero with no leases", async () => {
-    expect(await stats()).toEqual({ peersOnline: 0, models: [], downloads: {}, clientsServed: 0 });
+    expect(await stats()).toEqual({
+      peersOnline: 0,
+      models: [],
+      downloads: {},
+      clientsServed: 0,
+      downloadsTotal: 0,
+      accounts: 0,
+    });
+  });
+
+  it("counts accounts for the landing page — the total, and nothing else", async () => {
+    const before = (await stats()).accounts;
+    await rig.store.createAccountUser({
+      userId: "u-stat-1",
+      userName: "statsuser",
+      passwordHash: "x",
+      displayName: "Stats User",
+      createdAt: Date.UTC(2026, 11, 20, 12, 0, 0),
+    });
+    await rig.store.createAccountUser({
+      userId: "u-stat-2",
+      userName: "statsuser2",
+      passwordHash: "x",
+      displayName: "Stats User 2",
+      createdAt: Date.UTC(2026, 11, 20, 12, 0, 0),
+    });
+    expect((await stats()).accounts).toBe(before + 2);
   });
 
   it("counts distinct live peers and excludes draining ones", async () => {

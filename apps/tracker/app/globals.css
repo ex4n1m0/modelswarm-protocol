@@ -164,6 +164,23 @@ body:has(.dz) { background: var(--paper); color: var(--ink); }
   mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent), linear-gradient(180deg, transparent, #000 10%, #000 88%, transparent);
   mask-composite: intersect;
 }
+/* Deeparzak landing enrichment (owner directive 2026-12-20): the window's
+   shots, the flat diagrams, and the facts table — all on the mark's paper.
+   The shared .tblcard/.table rules hardcode the navy surface, so the paper
+   takes them back here; the table's body text reads the ink, its first
+   column the brown. */
+.dz { --surface: var(--paper); --surface-2: #f2ecdf; }
+.dz .tblcard { border-color: var(--border); }
+.dz table td { color: var(--ink); }
+.dz table td:first-child { color: var(--ochre); }
+.dz .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.1rem; margin-top: 1rem; }
+.dz .shots .shot:first-child { grid-column: 1 / -1; }
+.dz .shot { margin: 0; }
+.dz .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; }
+.dz .shot figcaption { font-size: 0.8rem; color: var(--text-2); margin-top: 0.45rem; line-height: 1.6; }
+.dz .diag { display: block; width: 100%; height: auto; margin-top: 1rem; }
+.dz .diag text { font-family: var(--mono); fill: var(--ink); }
+.dz .diag .lbl { fill: var(--ochre); }
 @media (max-width: 900px) {
   .steps { grid-template-columns: 1fr; }
 }

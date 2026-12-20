@@ -1,9 +1,9 @@
 {
   "product": "remote-desktop",
-  "version": "0.16.0",
-  "url": "https://remote.deepflux.space/download/Deeparzak-0.16.0-x64-setup.exe",
-  "sha256_hex": "5e2e144024a4ea362a9633d0c57f5c0145a0ba7b60e316112095451c8b70dcc4",
-  "size_bytes": 6821097,
-  "notes": "Deeparzak: sign in with your account and every machine of that account is listed. Talk to the assistant where you are; it hands tasks to the others' agents when their Agent Listens switch is on. The remote screen, the local models and the API-key setting are gone - the site's model is used.",
-  "published_at": "2026-12-19"
+  "version": "0.16.1",
+  "url": "https://remote.deepflux.space/download/Deeparzak-0.16.1-x64-setup.exe",
+  "sha256_hex": "224589068df6a896cdcdbf158d0e43acda524b3f0147806bee74f8316ddfdd9f",
+  "size_bytes": 7033243,
+  "notes": "Deeparzak 0.16.1: the agent can do much more on this machine. It reads and operates a window's controls, arranges windows, opens files and apps, uses the clipboard, sets volume, brightness, the display mode and screen warmth, manages Windows services, Wi-Fi and Bluetooth, and reads web pages. An amber strip shows while it works: press Esc 3 times to stop it. New accounts need a strong password.",
+  "published_at": "2026-12-20"
 }

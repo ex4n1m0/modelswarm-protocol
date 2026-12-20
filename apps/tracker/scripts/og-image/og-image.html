@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en" data-zcode-design>
+<head>
+<meta charset="utf-8">
+<title>Deeparzak — the share image (1200 × 630)</title>
+<!--
+  The picture a link to https://remote.deepflux.space/ shows beside itself
+  (Open Graph / X card). It is the landing's hero carried into a card: the
+  same paper, ink and brown, the owner's mark (public/mark.png), and the
+  page's own three-line title. It is typeset here and rendered to
+  public/og-image.png — nothing is generated or drawn by hand.
+
+  To render it again (after a change here or in the mark): copy this file and
+  public/mark.png into one folder (the page reads the mark from beside it),
+  open it in a headless Chromium at a 1200 × 630 viewport, scale 1, wait for
+  the images, and take a viewport screenshot over public/og-image.png. With
+  Playwright installed somewhere it is one call:
+    node og-shot.mjs og-image.html og-image.png 1200 630 --asset mark.png
+  (og-shot.mjs: goto file://, wait for fonts and images, screenshot the
+  viewport.)
+-->
+<style>
+  :root {
+    --paper: #EAE2D4;
+    --ink: #1A292E;
+    --ink-2: #46535A;
+    --brown-text: #834D0F;
+    --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+    /* The card: 1200 × 630, with room at every edge for the corners and
+       captions a feed rounds or lays over it. */
+    --w: 1200px;
+    --h: 630px;
+    --pad: 72px;
+    --col: 620px;
+    --title: 84px;
+    --lede: 27px;
+    --small: 22px;
+    --art: 400px;
+  }
+  html,
+  body {
+    margin: 0;
+    background: var(--paper);
+  }
+  body {
+    width: var(--w);
+    height: var(--h);
+    overflow: hidden;
+    font-family: var(--sans);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: geometricPrecision;
+  }
+  .card {
+    position: relative;
+    box-sizing: border-box;
+    width: var(--w);
+    height: var(--h);
+    padding: var(--pad);
+    display: grid;
+    grid-template-columns: var(--col) 1fr;
+    column-gap: 24px;
+    align-items: start;
+  }
+  /* The wordmark, as the page's header wears it: the drawing only (the
+     empty paper around it is cropped), then the name. */
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    font-size: 31px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    white-space: nowrap;
+  }
+  .brand img {
+    display: block;
+    width: 90px;
+    height: 31px;
+    object-fit: cover;
+    object-position: 50% 46%;
+    filter: brightness(1.02);
+    mix-blend-mode: darken;
+  }
+  .title {
+    margin: 34px 0 0;
+    font-size: var(--title);
+    font-weight: 600;
+    line-height: 1.06;
+    letter-spacing: -0.025em;
+  }
+  .lede {
+    margin: 24px 0 0;
+    font-size: var(--lede);
+    line-height: 1.4;
+    color: var(--ink-2);
+  }
+  .foot {
+    position: absolute;
+    left: var(--pad);
+    bottom: 58px;
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    font-size: var(--small);
+    white-space: nowrap;
+  }
+  .foot .site {
+    color: var(--brown-text);
+    font-weight: 600;
+  }
+  .foot .for {
+    color: var(--ink-2);
+  }
+  /* The mark, as the hero wears it: its own paper gives way to the page
+     (darken keeps the darker of the two; the lift brings its paper level
+     with the page's), so the drawing sits on the paper with no edge. */
+  .art {
+    align-self: center;
+    justify-self: end;
+  }
+  .art img {
+    display: block;
+    width: var(--art);
+    height: auto;
+    filter: brightness(1.02);
+    mix-blend-mode: darken;
+  }
+</style>
+</head>
+<body>
+  <div class="card">
+    <div>
+      <div class="brand"><img src="mark.png" alt=""><span>Deeparzak</span></div>
+      <h1 class="title">One agent.<br>Every machine<br>you own.</h1>
+      <p class="lede">Talk to the one where you are —<br>it hands tasks to the others.</p>
+    </div>
+    <div class="art"><img src="mark.png" alt=""></div>
+  </div>
+  <div class="foot"><span class="site">remote.deepflux.space</span><span class="for">64-bit Windows</span></div>
+</body>
+</html>

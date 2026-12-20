@@ -25,14 +25,40 @@
 // or through its mailbox) and the installed build (not code-signed).
 
 import { Fragment, type ReactNode } from "react";
-import type { Viewport } from "next";
+import type { Metadata, Viewport } from "next";
 import manifest from "../public/latest.json";
+import { DESCRIPTION, SITE_NAME, SITE_URL, TITLE } from "./site";
 import { LiveCounts } from "./live-counts";
 import { SectionNav } from "./section-nav";
 import styles from "./landing.module.css";
 
 // A phone's browser bar takes the paper too.
 export const viewport: Viewport = { themeColor: "#EAE2D4" };
+
+// 2026-12-20: the picture a link to this page shows beside itself — the
+// landing's hero as a 1200 × 630 card (typeset in
+// scripts/og-image/og-image.html, rendered to public/og-image.png). A page's
+// `openGraph` replaces the root layout's in Next 15 rather than merging into
+// it, so the address, the name and the sentence are said again — from the
+// one module the layout reads too (app/site.ts).
+const SHARE_IMAGE = "/og-image.png";
+const shareImage = { url: SHARE_IMAGE, width: 1200, height: 630 };
+export const metadata: Metadata = {
+  openGraph: {
+    type: "website",
+    url: SITE_URL,
+    siteName: SITE_NAME,
+    title: TITLE,
+    description: DESCRIPTION,
+    images: [{ ...shareImage, type: "image/png" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: TITLE,
+    description: DESCRIPTION,
+    images: [shareImage],
+  },
+};
 
 const SOURCE = "https://github.com/ex4n1m0/remote.deepflux.space";
 // Decimal megabytes, so the figure on the page agrees with the byte count

@@ -65,4 +65,30 @@ describe("Deeparzak landing", () => {
     expect(page).not.toContain("manifest.product");
     expect(page).not.toContain(manifest.product);
   });
+
+  it("shares with a picture: a 1200 × 630 PNG that exists, declared for Open Graph and for X", () => {
+    const page = read("app/page.tsx");
+    // One address, read by both cards, with its size.
+    expect(page.includes('const SHARE_IMAGE = "/og-image.png";')).toBe(true);
+    expect(page.includes("const shareImage = { url: SHARE_IMAGE, width: 1200, height: 630 };")).toBe(true);
+    expect(page.includes("images: [{ ...shareImage, type: \"image/png\" }]")).toBe(true);
+    expect(page.includes('card: "summary_large_image"')).toBe(true);
+    expect(page.includes("images: [shareImage]")).toBe(true);
+    // A page's openGraph replaces the layout's (Next 15): the address, the
+    // name and the sentence are said again, from the one module both read.
+    for (const said of ["url: SITE_URL", "siteName: SITE_NAME", "title: TITLE", "description: DESCRIPTION"]) {
+      expect(page.includes(said)).toBe(true);
+    }
+    expect(page.includes('from "./site"')).toBe(true);
+    expect(read("app/layout.tsx").includes('from "./site"')).toBe(true);
+
+    // The file is a PNG of exactly that size, light enough for any feed.
+    const file = join(appRoot, "public/og-image.png");
+    expect(existsSync(file)).toBe(true);
+    const png = readFileSync(file);
+    expect(png.subarray(0, 8).toString("hex")).toBe("89504e470d0a1a0a");
+    expect(png.toString("ascii", 12, 16)).toBe("IHDR");
+    expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
+    expect(png.length).toBeLessThan(400_000);
+  });
 });

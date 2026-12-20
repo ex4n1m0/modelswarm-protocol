@@ -14,6 +14,7 @@ import * as directoryRoute from "@/app/api/v1/account/directory/route";
 import * as approveRoute from "@/app/api/v1/account/devices/approve/route";
 import * as revokeRoute from "@/app/api/v1/account/machines/[installationId]/revoke/route";
 import * as machineHeartbeatRoute from "@/app/api/v1/account/machines/[installationId]/heartbeat/route";
+import * as labelRoute from "@/app/api/v1/account/machines/[installationId]/label/route";
 import * as deviceStart from "@/app/api/v1/auth/device/start/route";
 import * as deviceComplete from "@/app/api/v1/auth/device/complete/route";
 import * as claimConfirmRoute from "@/app/api/v1/auth/device/claim-confirm/route";
@@ -253,6 +254,68 @@ describe("machine heartbeat", () => {
     const bad = await beat(machine, machine.installationId, JSON.stringify({ signalingDeviceId: "not-hex!" }));
     expect(bad.status).toBe(400);
     expect((await row()).lastSeenAt).toBe(rig.nowMs); // untouched by the 400
+  });
+
+  it("label (2026-12-20): a heartbeat that carries the machine's own name SETS it, over a name given on the website; absent keeps it; malformed refuses the whole payload", async () => {
+    const acct = await createAccount("hb-label");
+    const machine = await enrollMachine();
+    await bind(acct.token, machine);
+    const row = () => (async () => (await rig.store.listAccountMachines(acct.userId))[0])();
+    /** What the machines of the room read for this one (it is in its room from its first beat). */
+    const directoryLabel = async () => {
+      const res = await directoryRoute.GET(
+        signedRequest(machine.keys, machine.installationId, machine.session, "/api/v1/account/directory", undefined, rig.ctx.now),
+      );
+      expect(res.status).toBe(200);
+      const body = (await res.json()) as { machines: Array<{ label: string | null }> };
+      return body.machines[0]!.label;
+    };
+
+    // The website names the machine first — its rename route.
+    const rename = await labelRoute.POST(
+      jsonPost(
+        "/api/v1/account/machines/" + machine.installationId + "/label",
+        { label: "Website name" },
+        { ...withCookie(acct.token), "x-forwarded-for": nextIp() },
+      ),
+      { params: Promise.resolve({ installationId: machine.installationId }) },
+    );
+    expect(rename.status).toBe(200);
+    expect((await row()).label).toBe("Website name");
+
+    // The machine's own heartbeat says its name: set, not only filled in —
+    // and every list reads it there.
+    const told = await beat(machine, machine.installationId, JSON.stringify({ roomId: ROOM, label: "Studio PC" }));
+    expect(told.status).toBe(200);
+    expect((await row()).label).toBe("Studio PC");
+    expect(await directoryLabel()).toBe("Studio PC");
+
+    // Absent keeps it: the heartbeats after the name landed rename nothing,
+    // and displayName still never renames a named machine.
+    expect((await beat(machine)).status).toBe(200);
+    expect((await beat(machine, machine.installationId, JSON.stringify({ displayName: "Ignore me" }))).status).toBe(200);
+    expect((await row()).label).toBe("Studio PC");
+
+    // Malformed: the strict schema refuses the WHOLE payload — the contact
+    // fields riding along never land.
+    for (const bad of ["", "   ", "x".repeat(65)]) {
+      const res = await beat(machine, machine.installationId, JSON.stringify({ label: bad, signalingDeviceId: "0123456789abcdef" }));
+      expect(res.status, "label " + JSON.stringify(bad)).toBe(400);
+      expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
+    }
+    expect(await row()).toMatchObject({ label: "Studio PC", signalingDeviceId: null });
+
+    // A revoked machine's heartbeat is 404 and names nothing.
+    const revoked = await revokeRoute.POST(
+      new Request("http://tracker.local/api/v1/account/machines/" + machine.installationId + "/revoke", {
+        method: "POST",
+        headers: { "content-type": "application/json", ...withCookie(acct.token) },
+      }),
+      { params: Promise.resolve({ installationId: machine.installationId }) },
+    );
+    expect(revoked.status).toBe(200);
+    expect((await beat(machine, machine.installationId, JSON.stringify({ label: "Too late" }))).status).toBe(404);
+    expect((await row()).label).toBe("Studio PC");
   });
 
   it("room field (0013): a present roomId stores it, null clears it, absent keeps it; malformed ids are 400 invalid_body", async () => {

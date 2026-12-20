@@ -436,6 +436,14 @@ export const MachineHeartbeatSchema = z
       .optional(),
     chatPeerProof: z.string().regex(/^[A-Za-z0-9+/]{86}==$/, "an Ed25519 signature, base64").optional(),
     displayName: z.string().trim().min(1).max(64).optional(),
+    // 2026-12-20: the machine's own name for itself. The app on that machine
+    // says it in the heartbeats right after its Settings changed the name,
+    // and it is SET — over whatever the row holds, a rename made on the
+    // website included. Only those heartbeats carry it (the app stops once
+    // its list reads the name), so a rename made on the website is not
+    // undone by every heartbeat. Absent keeps the stored label, and
+    // displayName above still fills an unnamed row.
+    label: z.string().trim().min(1).max(64).optional(),
   })
   .strict()
   .refine((body) => (body.chatPeerId ?? null) === null || body.chatPeerProof !== undefined, {

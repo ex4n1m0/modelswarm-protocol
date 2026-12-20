@@ -28,6 +28,12 @@
 // (roomId: null) is always taken and never counts against the window: a
 // refused one would tell a caller nothing, and would keep a machine in a
 // room its user believes it has left.
+//
+// 2026-12-20: a heartbeat may carry `label` — the machine's own name for
+// itself, which the app says while its Settings on that machine hold a name
+// the account has not heard. It is SET (the website's rename write, for the
+// account the machine is bound to), not only filled in: displayName still
+// names an unnamed row, and never renames a named one.
 
 import { ACCOUNT_SESSION_TTL_MS } from "@/lib/constants";
 import { jsonErrorFor, jsonOk } from "@/lib/errors";
@@ -52,9 +58,19 @@ export async function POST(
     return jsonErrorFor("unknown_machine", "no active machine with that id");
   }
   const now = guarded.ctx.now();
-  const touched = await guarded.ctx.store.updateMachineContact(installationId, guarded.body, now);
+  // 2026-12-20: a heartbeat that carries `label` SETS the machine's name —
+  // by the same write the website's rename route makes, for the account this
+  // machine is bound to. The contact update only fills an unnamed row.
+  const { label, ...contact } = guarded.body;
+  const touched = await guarded.ctx.store.updateMachineContact(installationId, contact, now);
   if (!touched) {
     return jsonErrorFor("unknown_machine", "no active machine with that id");
+  }
+  if (label !== undefined) {
+    const owner = await guarded.ctx.store.getActiveAccountForInstallation(installationId);
+    if (owner) {
+      await guarded.ctx.store.setAccountMachineLabel(owner.userId, installationId, label);
+    }
   }
   const sessionExpiresAt = now + ACCOUNT_SESSION_TTL_MS;
   await guarded.ctx.store.extendSession(guarded.sessionToken, now, sessionExpiresAt);

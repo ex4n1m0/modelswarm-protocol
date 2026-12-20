@@ -1,9 +1,9 @@
 {
   "product": "remote-desktop",
-  "version": "0.16.2",
-  "url": "https://remote.deepflux.space/download/Deeparzak-0.16.2-x64-setup.exe",
-  "sha256_hex": "8f899b6b5a4ec1b77736196f7c1270bc3b0f5b273f01ba27a6df5fa3c6336c59",
-  "size_bytes": 7032415,
-  "notes": "Deeparzak 0.16.2: opens in a light theme in the website's colors — the dark theme stays, under Config. The divider between Human chat and Agent sets their widths. It carries everything of 0.16.1: many more tools for the agent, and the stop key (Esc pressed 3 times).",
+  "version": "0.16.3",
+  "url": "https://remote.deepflux.space/download/Deeparzak-0.16.3-x64-setup.exe",
+  "sha256_hex": "f1a37f819ef8846798fd2b1c216dbc8510598552ae1d80f222849cad6d53b1da",
+  "size_bytes": 7034355,
+  "notes": "Deeparzak 0.16.3: the app talks to the site at its own address (remote.deepflux.space) — a machine whose network could not reach the old name can now reach the model. The agent is Arzak by name (its pane, and how it introduces itself), and the human chat is Only Humans Chat. The divider follows the pointer from its first pixel, also after the window was made narrower. It carries everything of 0.16.2: the light theme in the website's colors (the dark theme under Config) and the divider; and of 0.16.1: many more tools for the agent, and the stop key (Esc pressed 3 times).",
   "published_at": "2026-12-20"
 }

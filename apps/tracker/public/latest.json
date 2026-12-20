@@ -1,9 +1,9 @@
 {
   "product": "remote-desktop",
-  "version": "0.16.1",
-  "url": "https://remote.deepflux.space/download/Deeparzak-0.16.1-x64-setup.exe",
-  "sha256_hex": "224589068df6a896cdcdbf158d0e43acda524b3f0147806bee74f8316ddfdd9f",
-  "size_bytes": 7033243,
-  "notes": "Deeparzak 0.16.1: the agent can do much more on this machine. It reads and operates a window's controls, arranges windows, opens files and apps, uses the clipboard, sets volume, brightness, the display mode and screen warmth, manages Windows services, Wi-Fi and Bluetooth, and reads web pages. An amber strip shows while it works: press Esc 3 times to stop it. New accounts need a strong password.",
+  "version": "0.16.2",
+  "url": "https://remote.deepflux.space/download/Deeparzak-0.16.2-x64-setup.exe",
+  "sha256_hex": "8f899b6b5a4ec1b77736196f7c1270bc3b0f5b273f01ba27a6df5fa3c6336c59",
+  "size_bytes": 7032415,
+  "notes": "Deeparzak 0.16.2: opens in a light theme in the website's colors — the dark theme stays, under Config. The divider between Human chat and Agent sets their widths. It carries everything of 0.16.1: many more tools for the agent, and the stop key (Esc pressed 3 times).",
   "published_at": "2026-12-20"
 }

@@ -2,14 +2,18 @@
 // password) and log in immediately (30-day HttpOnly msw_session cookie).
 // Gated by the ACCOUNT_SIGNUP_OPEN flag (default closed; the owner flips it
 // at deploy). Rate class "account" (20/min/IP) is checked before any parse
-// or storage write via guardPublicBody. The response body never contains
-// the session token — only the Set-Cookie header carries it. If the user
-// row lands but the session mint fails, the signup STILL succeeds (201,
-// signedIn:false, no cookie) — the account exists and can log in normally.
+// or storage write via guardPublicBody. The password must pass the account
+// rule (lib/password-policy.ts): a weak one is answered 400 invalid_body
+// with the rule's sentence, before any account state is read. The response
+// body never contains the session token — only the Set-Cookie header carries
+// it. If the user row lands but the session mint fails, the signup STILL
+// succeeds (201, signedIn:false, no cookie) — the account exists and can
+// log in normally.
 
 import { jsonErrorFor, jsonOk, logEvent } from "@/lib/errors";
 import { guardPublicBody, requireJsonContentType } from "@/lib/guard";
 import { hashPassword } from "@/lib/passwords";
+import { passwordProblem } from "@/lib/password-policy";
 import { sessionIssueCookie, withSessionCookie } from "@/lib/account-auth";
 import { AccountSignupSchema } from "@/lib/schemas";
 import { randomId128, randomToken } from "@/lib/crypto";
@@ -31,9 +35,19 @@ export async function POST(req: Request): Promise<Response> {
   if (!guarded.ok) return guarded.response;
   const { ctx, body } = guarded;
 
+  // Before the password rule: the rule runs the estimator, which costs real
+  // CPU, and while sign-up is closed nobody needs it (a security review
+  // finding, 2026-12-20).
   if (!ctx.accountSignupOpen) {
     return jsonErrorFor("signup_closed", "account signup is currently closed");
   }
+
+  // The password rule, answered like any other invalid body — but with its
+  // own sentence, which the schema cannot carry (parseJsonBody reports an
+  // issue count), and with the user name, which only both fields allow.
+  const weak = passwordProblem(body.password, body.userName);
+  if (weak) return jsonErrorFor("invalid_body", weak);
+
   if (await ctx.store.getAccountUserByName(body.userName)) {
     return jsonErrorFor("name_taken", "an account with that user name already exists");
   }

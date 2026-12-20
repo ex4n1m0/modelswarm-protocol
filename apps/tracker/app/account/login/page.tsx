@@ -4,11 +4,26 @@
 // /api/v1/account/* APIs with fetch(credentials: "same-origin") so the
 // HttpOnly msw_session cookie set on success rides the same origin; the
 // JSON error envelope {error:{code,message}} is shown inline. On success
-// the browser is sent to /account (the dashboard).
+// the browser is sent to /account (the dashboard). Sign-up states the
+// account password rule under the field and runs it before anything is
+// sent; sign-in says nothing about it (an older account keeps its
+// password). The rule's module carries the password estimator (about
+// 800 KB of script): it is loaded on demand, when an account is created —
+// never with the page.
 
 import { useState } from "react";
 
 type Mode = "signin" | "signup";
+
+/** The account password rule (lib/password-policy.ts), on demand. */
+const loadPasswordPolicy = () => import("@/lib/password-policy");
+/** The rule's length bounds, repeated here so the page itself does not
+ *  have to load the module. The input's maxLength counts UTF-16 units, as
+ *  the browser does, and the rule counts characters (up to two units
+ *  each): the widest string the rule may accept is twice the bound. */
+const PASSWORD_MIN_LENGTH = 12;
+const PASSWORD_MAX_LENGTH = 128;
+const PASSWORD_MAX_UNITS = PASSWORD_MAX_LENGTH * 2;
 
 export default function AccountLoginPage() {
   const [mode, setMode] = useState<Mode>("signin");
@@ -17,12 +32,47 @@ export default function AccountLoginPage() {
   const [displayName, setDisplayName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** The rule in one sentence, once its module is in reach (sign-up only). */
+  const [passwordRule, setPasswordRule] = useState<string | null>(null);
+
+  /** To the other mode. Creating an account also fetches the rule's
+   *  module, so the rule is under the field before the password is typed. */
+  function switchMode() {
+    const next = mode === "signin" ? "signup" : "signin";
+    setMode(next);
+    setError(null);
+    if (next === "signup") {
+      // If the module does not arrive the hint stays away; the submit's own
+      // load then says so.
+      void loadPasswordPolicy().then(
+        (policy) => setPasswordRule(policy.PASSWORD_RULE_TEXT),
+        () => setPasswordRule(null),
+      );
+    }
+  }
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
     setError(null);
     try {
+      if (mode === "signup") {
+        // The rule before anything is sent — the server's own check, with
+        // its own sentence. If its module cannot be loaded (a page left open
+        // across a deploy), the request goes out all the same: the server
+        // judges the password and its sentence is shown below.
+        try {
+          const { passwordProblem } = await loadPasswordPolicy();
+          const problem = passwordProblem(password, userName.trim());
+          if (problem) {
+            setError(problem);
+            setBusy(false);
+            return;
+          }
+        } catch {
+          // The server's check stands in.
+        }
+      }
       const path = mode === "signin" ? "/api/v1/account/login" : "/api/v1/account/signup";
       const body =
         mode === "signin"
@@ -100,12 +150,17 @@ export default function AccountLoginPage() {
             type="password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            placeholder={mode === "signup" ? "at least 10 characters" : ""}
+            placeholder={mode === "signup" ? `at least ${PASSWORD_MIN_LENGTH} characters` : ""}
             autoComplete={mode === "signin" ? "current-password" : "new-password"}
             required
-            minLength={mode === "signup" ? 10 : undefined}
-            maxLength={128}
+            minLength={mode === "signup" ? PASSWORD_MIN_LENGTH : undefined}
+            maxLength={PASSWORD_MAX_UNITS}
           />
+          {mode === "signup" && passwordRule && (
+            <span style={{ display: "block", marginTop: 6, letterSpacing: "normal", fontSize: "0.78rem", lineHeight: 1.5 }}>
+              {passwordRule}
+            </span>
+          )}
         </label>
 
         <button type="submit" className="btn" disabled={busy} style={{ width: "100%", border: 0, cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 }}>
@@ -124,10 +179,7 @@ export default function AccountLoginPage() {
             type="button"
             className="btn ghost"
             style={{ padding: "0.25rem 0.7rem", fontSize: "0.78rem" }}
-            onClick={() => {
-              setMode(mode === "signin" ? "signup" : "signin");
-              setError(null);
-            }}
+            onClick={switchMode}
           >
             {mode === "signin" ? "Create one" : "Sign in"}
           </button>

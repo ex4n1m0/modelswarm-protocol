@@ -23,6 +23,13 @@ import { USER_SESSION_TTL_MS } from "@/lib/constants";
 import { keyPairIds, makeKeypair, makeRig, signedRequest } from "./helpers";
 import { DEVICE_CODE_TTL_MS } from "@/lib/constants";
 
+/** A password that passes the rule (lib/password-policy.ts) — the
+ *  password of every account these tests make. */
+const STRONG_PASSWORD = "Correct-Horse-Battery-42!";
+/** Two of the rule's sentences, as the routes answer them. */
+const GUESSABLE = "That password is easy to guess. Use three or four unrelated words, or a long random one.";
+const HAS_USER_NAME = "It must not contain your user name.";
+
 let rig: ReturnType<typeof makeRig>;
 let ipCounter = 1;
 
@@ -59,7 +66,7 @@ interface Account {
   userName: string;
 }
 
-async function createAccount(userName: string, password = "correct-horse-battery", displayName = "Test User"): Promise<Account> {
+async function createAccount(userName: string, password = STRONG_PASSWORD, displayName = "Test User"): Promise<Account> {
   const res = await signupRoute.POST(
     jsonPost("/api/v1/account/signup", { userName, password, displayName }, { "x-forwarded-for": nextIp() }),
   );
@@ -143,7 +150,7 @@ describe("passwords: scrypt hash/verify", () => {
 describe("signup + me", () => {
   it("happy path: 201, HttpOnly/Secure/SameSite=Lax cookie, token never in the body; me returns the user", async () => {
     const res = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { userName: " Alice ", password: "correct-horse-battery", displayName: " Ada " }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { userName: " Alice ", password: STRONG_PASSWORD, displayName: " Ada " }, { "x-forwarded-for": nextIp() }),
     );
     expect(res.status).toBe(201);
     const setCookie = res.headers.get("set-cookie") ?? "";
@@ -176,16 +183,23 @@ describe("signup + me", () => {
     const closedRig = makeRig();
     expect(closedRig.ctx.accountSignupOpen).toBe(false);
     const res = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { userName: "closed-user", password: "correct-horse-battery", displayName: "X" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { userName: "closed-user", password: STRONG_PASSWORD, displayName: "X" }, { "x-forwarded-for": nextIp() }),
     );
     expect(res.status).toBe(403);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("signup_closed");
+    // Closed is answered BEFORE the password rule: the rule costs real CPU,
+    // and while sign-up is closed nobody needs it — nor learns from it.
+    const weak = await signupRoute.POST(
+      jsonPost("/api/v1/account/signup", { userName: "closed-user", password: "Password123456", displayName: "X" }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(weak.status).toBe(403);
+    expect(((await weak.json()) as { error: { code: string } }).error.code).toBe("signup_closed");
   });
 
   it("duplicate user name (any case) -> 409 name_taken", async () => {
     await createAccount("dup");
     const res = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { userName: "DUP", password: "correct-horse-battery", displayName: "Second" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { userName: "DUP", password: STRONG_PASSWORD, displayName: "Second" }, { "x-forwarded-for": nextIp() }),
     );
     expect(res.status).toBe(409);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("name_taken");
@@ -203,20 +217,20 @@ describe("signup + me", () => {
     for (const userName of badNames) {
       const said = JSON.stringify(userName);
       const signup = await signupRoute.POST(
-        jsonPost("/api/v1/account/signup", { userName, password: "correct-horse-battery", displayName: "Bad" }, { "x-forwarded-for": nextIp() }),
+        jsonPost("/api/v1/account/signup", { userName, password: STRONG_PASSWORD, displayName: "Bad" }, { "x-forwarded-for": nextIp() }),
       );
       expect(signup.status, `signup ${said}`).toBe(400);
       expect(((await signup.json()) as { error: { code: string } }).error.code, `signup ${said}`).toBe("invalid_body");
 
       const login = await loginRoute.POST(
-        jsonPost("/api/v1/account/login", { userName, password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+        jsonPost("/api/v1/account/login", { userName, password: STRONG_PASSWORD }, { "x-forwarded-for": nextIp() }),
       );
       expect(login.status, `login ${said}`).toBe(400);
       expect(((await login.json()) as { error: { code: string } }).error.code, `login ${said}`).toBe("invalid_body");
     }
     // The old key is an unknown field to the strict schemas.
     const oldKey = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { email: "alice", password: "correct-horse-battery", displayName: "Old" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { email: "alice", password: STRONG_PASSWORD, displayName: "Old" }, { "x-forwarded-for": nextIp() }),
     );
     expect(oldKey.status).toBe(400);
     expect(((await oldKey.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
@@ -228,13 +242,13 @@ describe("signup + me", () => {
     const okNames = ["ab.c", "ab_c", "ab-c", "007", "a".repeat(32)];
     for (const userName of okNames) {
       const res = await signupRoute.POST(
-        jsonPost("/api/v1/account/signup", { userName, password: "correct-horse-battery", displayName: "Edges" }, { "x-forwarded-for": nextIp() }),
+        jsonPost("/api/v1/account/signup", { userName, password: STRONG_PASSWORD, displayName: "Edges" }, { "x-forwarded-for": nextIp() }),
       );
       expect(res.status, userName).toBe(201);
       expect(await rig.store.getAccountUserByName(userName)).toMatchObject({ userName });
     }
     const tooLong = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { userName: "a".repeat(33), password: "correct-horse-battery", displayName: "Too long" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { userName: "a".repeat(33), password: STRONG_PASSWORD, displayName: "Too long" }, { "x-forwarded-for": nextIp() }),
     );
     expect(tooLong.status).toBe(400);
     expect(((await tooLong.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
@@ -246,7 +260,7 @@ describe("signup + me", () => {
     expect(acct.userName).toBe("Alice"); // what the caller typed
 
     const res = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { userName: "alice", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "alice", password: STRONG_PASSWORD }, { "x-forwarded-for": nextIp() }),
     );
     expect(res.status).toBe(200);
     const me = await meRoute.GET(new Request("http://tracker.local/api/v1/account/me", { headers: withCookie(sessionTokenOf(res)) }));
@@ -258,7 +272,7 @@ describe("signup + me", () => {
     expect(await rig.store.getAccountUserByName("Alice")).toBeNull();
 
     const again = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { userName: "ALICE", password: "correct-horse-battery", displayName: "Second" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { userName: "ALICE", password: STRONG_PASSWORD, displayName: "Second" }, { "x-forwarded-for": nextIp() }),
     );
     expect(again.status).toBe(409);
     const body = (await again.json()) as { error: { code: string; message: string } };
@@ -266,12 +280,72 @@ describe("signup + me", () => {
     expect(body.error.message).toBe("an account with that user name already exists");
   });
 
-  it("password too short -> 400 invalid_body", async () => {
+  it("a weak password -> 400 invalid_body with the rule's own sentence; nothing is stored", async () => {
+    // The rule itself is tests/password-policy.test.ts. This is the route's
+    // answer: the invalid-body shape, with the sentence as the message —
+    // [user name, password, sentence].
+    const refused: Array<[string, string, string]> = [
+      ["short", "short", "Use at least 12 characters."],
+      ["toolong", "Ab3!".repeat(32) + "x", "Use at most 128 characters."],
+      // What the estimator rates under its top score — a known word with a
+      // number, a repeat pattern (the table is tests/password-policy.test.ts).
+      ["guessable", "Password123456", GUESSABLE],
+      ["dressed", "Welcome2024!!", GUESSABLE],
+      ["pattern", "Ab3!Ab3!Ab3!", GUESSABLE],
+      // Both fields are known here, so the password may not carry the user name.
+      ["alice", "Alice-2024!wow", HAS_USER_NAME],
+    ];
+    for (const [userName, password, sentence] of refused) {
+      const said = `${userName} / ${password}`;
+      const res = await signupRoute.POST(
+        jsonPost("/api/v1/account/signup", { userName, password, displayName: "Weak" }, { "x-forwarded-for": nextIp() }),
+      );
+      expect(res.status, said).toBe(400);
+      expect(await res.json(), said).toEqual({ error: { code: "invalid_body", message: sentence, retryable: false } });
+      expect(await rig.store.getAccountUserByName(userName), said).toBeNull();
+    }
+  });
+
+  it("the user-name check is the pair's: the same password is fine under another user name", async () => {
     const res = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { userName: "short", password: "short", displayName: "S" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { userName: "bob", password: "Alice-2024!wow", displayName: "Bob" }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(res.status).toBe(201);
+  });
+
+  it("a strong password signs up as before — the 12-character floor, a passphrase, non-English letters and emoji go through, and sign in as the same text", async () => {
+    // [user name, password] — each rated at the estimator's top score.
+    const strong: Array<[string, string]> = [
+      ["twelve", "Xk9#mQ2vL7p!"],
+      ["phrase", "correct horse battery staple"],
+      ["cyrillic", "Пароль-2024-надёжный"],
+      ["smiley", "Emoji😀Pass123"],
+      // 128 characters but 129 UTF-16 units: the sign-in schemas take the
+      // same cap as sign-up, or an account could be made that never signs
+      // in (a security review finding).
+      ["wide", "Xk9#mQ2vL7p!" + "a".repeat(115) + "😀"],
+    ];
+    for (const [userName, password] of strong) {
+      const res = await signupRoute.POST(
+        jsonPost("/api/v1/account/signup", { userName, password, displayName: "Strong" }, { "x-forwarded-for": nextIp() }),
+      );
+      expect(res.status, userName).toBe(201);
+      const login = await loginRoute.POST(
+        jsonPost("/api/v1/account/login", { userName, password }, { "x-forwarded-for": nextIp() }),
+      );
+      expect(login.status, userName).toBe(200);
+    }
+  });
+
+  it("a password far past the cap is refused by the schema itself, as before", async () => {
+    // 260 UTF-16 units: over the schema's bound (the widest string the rule
+    // could accept), so the answer is the generic schema message.
+    const res = await signupRoute.POST(
+      jsonPost("/api/v1/account/signup", { userName: "huge", password: "Ab3!".repeat(65), displayName: "Huge" }, { "x-forwarded-for": nextIp() }),
     );
     expect(res.status).toBe(400);
     expect(((await res.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
+    expect(await rig.store.getAccountUserByName("huge")).toBeNull();
   });
 
   it("session-mint failure after user creation -> 201 signedIn:false, no cookie; login still works", async () => {
@@ -288,7 +362,7 @@ describe("signup + me", () => {
       return realMint(rec);
     };
     const res = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { userName: "partial", password: "correct-horse-battery", displayName: "Partial" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/signup", { userName: "partial", password: STRONG_PASSWORD, displayName: "Partial" }, { "x-forwarded-for": nextIp() }),
     );
     expect(res.status).toBe(201);
     expect(res.headers.get("set-cookie")).toBeNull();
@@ -298,7 +372,7 @@ describe("signup + me", () => {
 
     // The account exists and logs in normally (the wrapper now delegates).
     const loginRes = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { userName: "partial", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "partial", password: STRONG_PASSWORD }, { "x-forwarded-for": nextIp() }),
     );
     expect(loginRes.status).toBe(200);
     expect(loginRes.headers.get("set-cookie")).toContain("msw_session=");
@@ -313,7 +387,7 @@ describe("login + logout + expiry", () => {
     const acct = await createAccount("login");
 
     const okRes = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { userName: "LOGIN", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "LOGIN", password: STRONG_PASSWORD }, { "x-forwarded-for": nextIp() }),
     );
     expect(okRes.status).toBe(200);
     expect(okRes.headers.get("set-cookie")).toContain("msw_session=");
@@ -334,6 +408,33 @@ describe("login + logout + expiry", () => {
     const unknownText = await unknownRes.text();
     expect(unknownText).toBe(wrongText);
     expect((JSON.parse(wrongText) as { error: { code: string } }).error.code).toBe("invalid_credentials");
+  });
+
+  it("sign-in never applies the password rule: an older account with a weak password still signs in, and a weak wrong password is the same 401", async () => {
+    // An account made before the rule (2026-12-20), stored as it would be —
+    // the sign-up route does not take this password any more.
+    await rig.store.createAccountUser({
+      userId: "ab".repeat(16),
+      userName: "old",
+      passwordHash: await hashPassword("password123"),
+      displayName: "Old Account",
+      createdAt: rig.nowMs,
+    });
+    const ok = await loginRoute.POST(
+      jsonPost("/api/v1/account/login", { userName: "old", password: "password123" }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(ok.status).toBe(200);
+
+    const wrong = await loginRoute.POST(
+      jsonPost("/api/v1/account/login", { userName: "old", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+    );
+    const unknown = await loginRoute.POST(
+      jsonPost("/api/v1/account/login", { userName: "ghost", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(wrong.status).toBe(401);
+    expect(unknown.status).toBe(401);
+    // byte-identical bodies — no user enumeration
+    expect(await unknown.text()).toBe(await wrong.text());
   });
 
   it("logout deletes the session and clears the cookie; me -> 401 afterwards", async () => {
@@ -655,7 +756,7 @@ describe("sessions revoke-all + account directory", () => {
     const other = await createAccount("other-device");
     // A second session for the same user (another browser): login again.
     const secondLogin = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { userName: "everywhere", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "everywhere", password: STRONG_PASSWORD }, { "x-forwarded-for": nextIp() }),
     );
     expect(secondLogin.status).toBe(200);
     const secondToken = sessionTokenOf(secondLogin);
@@ -768,11 +869,27 @@ describe("admin reset-password", () => {
     const meBefore = await meRoute.GET(new Request("http://tracker.local/api/v1/account/me", { headers: withCookie(acct.token) }));
     expect(meBefore.status).toBe(200);
 
-    const denied = await resetRoute.POST(jsonPost("/api/v1/admin/account/reset-password", { userName: "reset", newPassword: "brand-new-password" }));
+    const denied = await resetRoute.POST(jsonPost("/api/v1/admin/account/reset-password", { userName: "reset", newPassword: "A-Fresh-Password-7!" }));
     expect(denied.status).toBe(403);
 
+    // The rule applies here too: a reset SETS the password. Answered like
+    // an invalid body, with the sentence — before anything changes.
+    for (const [newPassword, sentence] of [
+      ["Password123456", GUESSABLE],
+      ["Reset-2024!brand-new", HAS_USER_NAME],
+    ] as const) {
+      const weak = await resetRoute.POST(
+        jsonPost("/api/v1/admin/account/reset-password", { userName: "reset", newPassword }, { "x-msp-admin": "test-admin-token" }),
+      );
+      expect(weak.status, newPassword).toBe(400);
+      expect(await weak.json(), newPassword).toEqual({ error: { code: "invalid_body", message: sentence, retryable: false } });
+    }
+    // Nothing changed: the old password still signs in, on the old cookie too.
+    const untouched = await meRoute.GET(new Request("http://tracker.local/api/v1/account/me", { headers: withCookie(acct.token) }));
+    expect(untouched.status).toBe(200);
+
     const res = await resetRoute.POST(
-      jsonPost("/api/v1/admin/account/reset-password", { userName: "reset", newPassword: "brand-new-password" }, { "x-msp-admin": "test-admin-token" }),
+      jsonPost("/api/v1/admin/account/reset-password", { userName: "reset", newPassword: "A-Fresh-Password-7!" }, { "x-msp-admin": "test-admin-token" }),
     );
     expect(res.status).toBe(200);
     expect(((await res.json()) as { ok: boolean }).ok).toBe(true);
@@ -781,16 +898,16 @@ describe("admin reset-password", () => {
     expect(meAfter.status).toBe(401);
 
     const oldLogin = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { userName: "reset", password: "correct-horse-battery" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "reset", password: STRONG_PASSWORD }, { "x-forwarded-for": nextIp() }),
     );
     expect(oldLogin.status).toBe(401);
     const newLogin = await loginRoute.POST(
-      jsonPost("/api/v1/account/login", { userName: "reset", password: "brand-new-password" }, { "x-forwarded-for": nextIp() }),
+      jsonPost("/api/v1/account/login", { userName: "reset", password: "A-Fresh-Password-7!" }, { "x-forwarded-for": nextIp() }),
     );
     expect(newLogin.status).toBe(200);
 
     const unknown = await resetRoute.POST(
-      jsonPost("/api/v1/admin/account/reset-password", { userName: "ghost", newPassword: "brand-new-password" }, { "x-msp-admin": "test-admin-token" }),
+      jsonPost("/api/v1/admin/account/reset-password", { userName: "ghost", newPassword: "A-Fresh-Password-7!" }, { "x-msp-admin": "test-admin-token" }),
     );
     expect(unknown.status).toBe(404);
     expect(((await unknown.json()) as { error: { code: string } }).error.code).toBe("unknown_machine");
@@ -854,7 +971,7 @@ describe("content-type gate on the new account POST routes", () => {
         body: JSON.stringify(body),
       });
     const signupRes = await signupRoute.POST(
-      plainPost("/api/v1/account/signup", { userName: "ct-user", password: "correct-horse-battery", displayName: "CT" }),
+      plainPost("/api/v1/account/signup", { userName: "ct-user", password: STRONG_PASSWORD, displayName: "CT" }),
     );
     expect(signupRes.status).toBe(400);
     expect(((await signupRes.json()) as { error: { code: string } }).error.code).toBe("invalid_body");
@@ -871,7 +988,7 @@ describe("content-type gate on the new account POST routes", () => {
       new Request("http://tracker.local/api/v1/account/signup", {
         method: "POST",
         headers: { "content-type": "application/json; charset=utf-8", "x-forwarded-for": nextIp() },
-        body: JSON.stringify({ userName: "charset", password: "correct-horse-battery", displayName: "CS" }),
+        body: JSON.stringify({ userName: "charset", password: STRONG_PASSWORD, displayName: "CS" }),
       }),
     );
     expect(charsetRes.status).toBe(201);
@@ -891,7 +1008,7 @@ describe("F6 account bucket: 20/min per IP", () => {
       lastStatus = res.status;
     }
     const res = await signupRoute.POST(
-      jsonPost("/api/v1/account/signup", { userName: "21st", password: "correct-horse-battery", displayName: "Late" }, ip),
+      jsonPost("/api/v1/account/signup", { userName: "21st", password: STRONG_PASSWORD, displayName: "Late" }, ip),
     );
     expect(res.status).toBe(429);
     expect(lastStatus).toBe(400);

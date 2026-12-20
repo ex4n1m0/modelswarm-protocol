@@ -5,11 +5,15 @@
 // binding and device session of the account: a stolen password lets a
 // machine join by itself, so a reset that left those bindings alive would
 // recover nothing. Each machine shows its sign-in card again.
+// The new password must pass the account rule (lib/password-policy.ts): a
+// weak one is answered 400 invalid_body with the rule's sentence, BEFORE
+// any binding is ended.
 
 import { getTrackerContext } from "@/lib/context";
 import { jsonErrorFor, jsonOk, logEvent } from "@/lib/errors";
 import { guardAdminBody, requireAdmin } from "@/lib/guard";
 import { hashPassword } from "@/lib/passwords";
+import { passwordProblem } from "@/lib/password-policy";
 import { AdminAccountResetSchema } from "@/lib/schemas";
 
 export const runtime = "nodejs";
@@ -23,6 +27,11 @@ export async function POST(req: Request): Promise<Response> {
   const guarded = await guardAdminBody(req, AdminAccountResetSchema);
   if (!guarded.ok) return guarded.response;
   const { body } = guarded;
+
+  // The password rule (the same check as sign-up): a reset sets the
+  // password. Answered before anything is looked up or ended.
+  const weak = passwordProblem(body.newPassword, body.userName);
+  if (weak) return jsonErrorFor("invalid_body", weak);
 
   const user = await ctx.store.getAccountUserByName(body.userName);
   if (!user) {

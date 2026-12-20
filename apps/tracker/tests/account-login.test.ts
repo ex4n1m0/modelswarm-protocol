@@ -16,9 +16,10 @@ import * as loginRoute from "@/app/api/v1/auth/device/login/route";
 import * as logoutRoute from "@/app/api/v1/auth/device/logout/route";
 import { ACCOUNT_SESSION_TTL_MS, LOGIN_FAILURES_PER_NAME_PER_MINUTE } from "@/lib/constants";
 import type { KeyPair } from "@/lib/crypto";
+import { hashPassword } from "@/lib/passwords";
 import { keyPairIds, makeKeypair, makeRig, signedRequest } from "./helpers";
 
-const PASSWORD = "correct-horse-battery";
+const PASSWORD = "Correct-Horse-Battery-42!";
 const DAY = 24 * 60 * 60 * 1000;
 /** A room id: what the app derives from the room word (32 lowercase hex).
  *  The tracker stores it as given and never sees the word. */
@@ -384,6 +385,21 @@ describe("device login (ADR-046)", () => {
     const m = await signInOk(await introduceDevice(), "alice");
     expect((await directory(m)).status).toBe(200);
 
+    // The password rule applies to a reset (a reset SETS the password), and
+    // it is answered before anything changes: the machine is still signed in.
+    const weak = await resetPasswordRoute.POST(
+      jsonPost("/api/v1/admin/account/reset-password", { userName: "alice", newPassword: "Password123456" }, { "x-msp-admin": "test-admin-token", "x-forwarded-for": nextIp() }),
+    );
+    expect(weak.status).toBe(400);
+    expect(await weak.json()).toEqual({
+      error: {
+        code: "invalid_body",
+        message: "That password is easy to guess. Use three or four unrelated words, or a long random one.",
+        retryable: false,
+      },
+    });
+    expect((await directory(m)).status).toBe(200);
+
     const res = await resetPasswordRoute.POST(
       jsonPost("/api/v1/admin/account/reset-password", { userName: "alice", newPassword: "a-new-password-123" }, { "x-msp-admin": "test-admin-token", "x-forwarded-for": nextIp() }),
     );
@@ -400,6 +416,24 @@ describe("device login (ADR-046)", () => {
     const token = /msw_session=([0-9a-f]+)/.exec(relogin.headers.get("set-cookie") ?? "")?.[1];
     expect(token, "the new password signs in").toBeTruthy();
     expect((await machinesOf(`msw_session=${token}`))[0]?.status).toBe("revoked");
+  });
+
+  it("the password rule is for setting a password, not for using one: an older account's weak password still signs a machine in", async () => {
+    // An account made before the rule (2026-12-20), stored as it would be —
+    // the sign-up route does not take this password any more.
+    await rig.store.createAccountUser({
+      userId: "cd".repeat(16),
+      userName: "oldaccount",
+      passwordHash: await hashPassword("password123"),
+      displayName: "Old Account",
+      createdAt: rig.nowMs,
+    });
+    const web = await websiteLoginRoute.POST(
+      jsonPost("/api/v1/account/login", { userName: "oldaccount", password: "password123" }, { "x-forwarded-for": nextIp() }),
+    );
+    expect(web.status).toBe(200);
+    const device = await introduceDevice();
+    expect((await signIn(device, "oldaccount", "password123")).status).toBe(200);
   });
 
   it("logout: the binding is revoked and the session dies — the directory answers 401, the heartbeat too, and the row shows revoked", async () => {

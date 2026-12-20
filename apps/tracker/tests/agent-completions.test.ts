@@ -95,7 +95,7 @@ function sessionTokenOf(res: Response): string {
 
 async function createAccount(userName: string): Promise<{ userId: string; token: string }> {
   const res = await signupRoute.POST(
-    jsonPost("/api/v1/account/signup", { userName, password: "correct-horse-battery", displayName: "Test User" }, { "x-forwarded-for": nextIp() }),
+    jsonPost("/api/v1/account/signup", { userName, password: "Correct-Horse-Battery-42!", displayName: "Test User" }, { "x-forwarded-for": nextIp() }),
   );
   if (res.status !== 201) throw new Error(`signup failed: ${res.status} ${await res.text()}`);
   const body = (await res.json()) as { userId: string };

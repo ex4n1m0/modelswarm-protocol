@@ -17,7 +17,7 @@ import * as loginRoute from "@/app/api/v1/auth/device/login/route";
 import type { KeyPair } from "@/lib/crypto";
 import { enroll, keyPairIds, makeKeypair, makeRig, signedRequest } from "./helpers";
 
-const PASSWORD = "correct-horse-battery";
+const PASSWORD = "Correct-Horse-Battery-42!";
 /** Room ids: what the app derives from the room word (32 lowercase hex).
  *  The tracker stores them as given and never sees a word. */
 const ROOM_A = "a1".repeat(16);

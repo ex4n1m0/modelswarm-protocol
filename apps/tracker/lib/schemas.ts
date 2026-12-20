@@ -326,10 +326,26 @@ const AccountUserName = z
   .toLowerCase()
   .regex(/^[a-z0-9][a-z0-9._-]*[a-z0-9]$/, "user name: 3-32 characters, letters, digits, . _ -");
 
+/** The widest a new account password can be on the wire, in UTF-16 units:
+ *  twice the rule's 128 code points (lib/password-policy's
+ *  PASSWORD_MAX_LENGTH — a test holds the two together; this file does not
+ *  import that module, which would load the password estimator, about
+ *  800 KB, into every route that has a schema). */
+export const ACCOUNT_PASSWORD_WIRE_MAX_UNITS = 128 * 2;
+
+/** A new account password as it arrives on the wire (sign-up, the admin
+ *  reset). ONLY an upper bound: the rule itself (lib/password-policy) is
+ *  applied by the routes, where the user name is known too and the rule's
+ *  sentence can be the error message — parseJsonBody reports an issue
+ *  count, never a schema's message. Zod counts UTF-16 units and the rule
+ *  counts code points (up to two units each), so this cap is the widest
+ *  string the rule may accept: nothing the rule accepts is refused here. */
+const AccountPasswordInput = z.string().max(ACCOUNT_PASSWORD_WIRE_MAX_UNITS);
+
 export const AccountSignupSchema = z
   .object({
     userName: AccountUserName,
-    password: z.string().min(10).max(128),
+    password: AccountPasswordInput,
     displayName: z.string().trim().min(1).max(64),
   })
   .strict();
@@ -339,8 +355,12 @@ export const AccountLoginSchema = z
     userName: AccountUserName,
     // Login bounds are looser than signup: any candidate password is run
     // through verification so the failure is 401 invalid_credentials, not a
-    // 400 that would reveal which side was wrong.
-    password: z.string().min(1).max(128),
+    // 400 that would reveal which side was wrong. The cap is the one a
+    // password can be SET with, in the same units: anything that could have
+    // been chosen must be able to reach verification (a security review
+    // finding, 2026-12-20: the old 128 left an account with characters
+    // outside the Basic Multilingual Plane unable to sign in).
+    password: z.string().min(1).max(ACCOUNT_PASSWORD_WIRE_MAX_UNITS),
   })
   .strict();
 
@@ -351,7 +371,7 @@ export const AccountLoginSchema = z
 export const DeviceLoginSchema = z
   .object({
     userName: AccountUserName,
-    password: z.string().min(1).max(128),
+    password: z.string().min(1).max(ACCOUNT_PASSWORD_WIRE_MAX_UNITS),
     // The client's CONFIRMED answer to a 409 already_bound: move a machine
     // that is active under another account into this one. Absent = refuse.
     move: z.boolean().optional(),
@@ -427,11 +447,13 @@ export const MachineHeartbeatSchema = z
   });
 
 /** POST /admin/account/reset-password — ops password recovery (no
- *  self-service reset exists); sets a new hash for a known user name. */
+ *  self-service reset exists); sets a new hash for a known user name. The
+ *  new password meets the account rule (lib/password-policy), which the
+ *  route applies. */
 export const AdminAccountResetSchema = z
   .object({
     userName: AccountUserName,
-    newPassword: z.string().min(10).max(128),
+    newPassword: AccountPasswordInput,
   })
   .strict();
 

@@ -109,7 +109,7 @@ function roomRecord(id: HubIdentity, roomId: string, fields: Partial<HubRoomHost
 // ---------------------------------------------------------------------------
 // Account + device: a machine that signed in and reported a room
 
-const PASSWORD = "correct-horse-battery";
+const PASSWORD = "Correct-Horse-Battery-42!";
 
 interface Account {
   userId: string;

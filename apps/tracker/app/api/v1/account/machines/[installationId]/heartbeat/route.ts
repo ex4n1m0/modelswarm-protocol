@@ -36,7 +36,7 @@
 // names an unnamed row, and never renames a named one.
 
 import { ACCOUNT_SESSION_TTL_MS } from "@/lib/constants";
-import { jsonErrorFor, jsonOk } from "@/lib/errors";
+import { jsonErrorFor, jsonOk, logEvent } from "@/lib/errors";
 import { guardPeerRequest } from "@/lib/guard";
 import { MachineHeartbeatSchema } from "@/lib/schemas";
 
@@ -70,6 +70,8 @@ export async function POST(
     const owner = await guarded.ctx.store.getActiveAccountForInstallation(installationId);
     if (owner) {
       await guarded.ctx.store.setAccountMachineLabel(owner.userId, installationId, label);
+      // The same entry the website's rename route writes, and who made it.
+      logEvent("info", { event: "account_machine_label", userId: owner.userId, installationId, by: "heartbeat" });
     }
   }
   const sessionExpiresAt = now + ACCOUNT_SESSION_TTL_MS;

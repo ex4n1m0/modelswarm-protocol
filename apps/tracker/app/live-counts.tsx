@@ -6,6 +6,7 @@
 // not read; a failed fetch leaves the line quietly absent.
 
 import { useEffect, useState } from "react";
+import styles from "./landing.module.css";
 
 export function LiveCounts() {
   const [counts, setCounts] = useState<{ downloadsTotal: number; accounts: number } | null>(null);
@@ -32,9 +33,10 @@ export function LiveCounts() {
   }, []);
   if (!counts) return null;
   return (
-    <p className="note" style={{ margin: "0.35rem auto 0" }}>
-      {counts.downloadsTotal} download{counts.downloadsTotal === 1 ? "" : "s"} to date — site
-      clicks and in-app updates alike · {counts.accounts} account{counts.accounts === 1 ? "" : "s"}
+    <p className={styles.counts}>
+      <b>{counts.downloadsTotal.toLocaleString("en-US")}</b> download{counts.downloadsTotal === 1 ? "" : "s"} to
+      date — site clicks and in-app updates alike ·{" "}
+      <b>{counts.accounts.toLocaleString("en-US")}</b> account{counts.accounts === 1 ? "" : "s"}
     </p>
   );
 }

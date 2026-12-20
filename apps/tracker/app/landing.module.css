@@ -1,0 +1,877 @@
+/* Deeparzak landing — the page's own blocks (redesign, 2026-12-20).
+   Everything the page lays out lives here; the colors are the .dz scope's
+   tokens in globals.css (the mark's paper, ink and browns), so nothing in
+   this file names a color. The two diagrams are laid out in HTML and CSS —
+   boxes that grow with their words — after the SVG pair they replace let
+   its labels spill outside their boxes. The shared rules in globals.css
+   that this page still meets (nav, section, h2, table, footer) are each
+   overridden by class below. */
+
+.page {
+  font-family: var(--sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--ink);
+}
+
+/* ---------- header ---------- */
+/* Below the shared skip link (z-index 10), above everything in the page,
+   which sets no z-index of its own. */
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: var(--paper);
+  border-bottom: 1px solid var(--border-soft);
+}
+/* .bar also carries the shared .wrap (its padding is set by a shorthand):
+   the two-class selector keeps the bar's own top and bottom spacing. It
+   wraps, so the section links can take a second row on narrow screens. */
+.header .bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 1rem;
+  min-height: 3.75rem;
+  padding-top: 0.5rem;
+  padding-bottom: 0.5rem;
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 2.75rem;
+  color: var(--ink);
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.brand img {
+  display: block;
+  width: 3.625rem;
+  height: 1.25rem;
+  object-fit: cover;
+  object-position: 50% 46%;
+}
+.toc {
+  display: flex;
+  gap: 1.5rem;
+  margin-left: auto;
+  padding: 0;
+  font-size: 0.875rem;
+}
+.toc a {
+  color: var(--ink-2);
+  padding: 0.4rem 0;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.toc a:hover {
+  color: var(--brown-text);
+  text-decoration: underline;
+}
+/* The section being read (aria-current, set by section-nav.tsx). */
+.toc a[aria-current] {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: var(--ochre);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 0.4em;
+}
+.download {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 0.9rem;
+  background: var(--ink);
+  border-radius: 0.5rem;
+  color: var(--paper);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.download:hover {
+  background: var(--brown-deep);
+}
+.downloadMeta {
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-weight: 400;
+}
+
+/* ---------- hero ---------- */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  align-items: center;
+  gap: 2rem;
+  padding: 4rem 0 4.5rem;
+}
+.title {
+  font-size: 3rem;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.025em;
+  color: var(--ink);
+}
+.lede {
+  max-width: 58ch;
+  margin-top: 1.25rem;
+  font-size: 1.25rem;
+  line-height: 1.5;
+  color: var(--ink);
+}
+.cta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 1.75rem;
+}
+.primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 3rem;
+  padding: 0.7rem 1.4rem;
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 0.625rem;
+  color: var(--paper);
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.primary:hover {
+  background: var(--brown-deep);
+  border-color: var(--brown-deep);
+}
+.secondary {
+  display: inline-flex;
+  align-items: center;
+  min-height: 3rem;
+  padding: 0.7rem 1.1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  color: var(--ink);
+  font-size: 1rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+.secondary:hover {
+  border-color: var(--ink);
+}
+/* The shared a:focus-visible sets a 4px radius; a button keeps its own. */
+.primary:focus-visible,
+.secondary:focus-visible {
+  border-radius: 0.625rem;
+}
+.download:focus-visible {
+  border-radius: 0.5rem;
+}
+.meta {
+  margin-top: 0.9rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.counts {
+  margin-top: 0.35rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.counts b {
+  color: var(--brown-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.heroArt {
+  display: flex;
+  justify-content: center;
+}
+/* The art's own paper gives way to the page: darken keeps the darker of
+   the two per pixel, and a 2% lift brings the art's paper — measured one
+   to two levels under the page's — level with it, so the drawing sits on
+   the page with no edge of its own (measured in the captures: inside the
+   rectangle #EAE2D4, the page's own paper). */
+.heroArt img {
+  width: 100%;
+  max-width: 30rem;
+  height: auto;
+  filter: brightness(1.02);
+  mix-blend-mode: darken;
+}
+
+/* ---------- sections ---------- */
+.section {
+  margin-top: 5rem;
+  padding: 0;
+  scroll-margin-top: 5rem;
+}
+.heading {
+  display: block;
+  max-width: 20ch;
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 2rem;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.02em;
+  text-transform: none;
+  color: var(--ink);
+}
+.heading::after {
+  content: none;
+}
+.intro {
+  max-width: 62ch;
+  margin-top: 0.75rem;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.sub {
+  max-width: 30ch;
+  margin: 3.5rem 0 0;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.block {
+  margin-top: 3.5rem;
+}
+.block > .sub:first-child {
+  margin-top: 0;
+}
+
+/* ---------- the window: shot with its three columns named ---------- */
+.anatomy {
+  margin-top: 1.75rem;
+}
+.cols {
+  display: grid;
+  /* Where the shot's three panes begin and end (a 1200-wide window). */
+  grid-template-columns: 22.4fr 47.7fr 29.9fr;
+}
+.tags {
+  border-top: 1px solid var(--ink);
+}
+.tag {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.55rem 0.75rem 0.55rem 1.15%;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brown-text);
+}
+.num {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.shot {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-top: 0.6rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+}
+.notes {
+  margin-top: 0.9rem;
+}
+.note {
+  padding: 0 0.75rem 0 1.15%;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.fine {
+  margin-top: 1.25rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+
+/* ---------- the window: one detail beside its text ---------- */
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+  align-items: center;
+  gap: 2rem;
+  margin-top: 1.25rem;
+}
+.split .splitTitle {
+  margin-top: 0;
+}
+.splitText {
+  max-width: 44ch;
+  margin-top: 0.75rem;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.figure {
+  margin: 0;
+}
+.frame {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+}
+
+/* ---------- the window: the two looks ---------- */
+.looks {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem;
+  margin-top: 1.25rem;
+}
+.look {
+  margin: 0;
+}
+.look figcaption {
+  margin-top: 0.6rem;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.look b {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+/* ---------- how it works: three steps, details on hover or tap ---------- */
+.steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 1.25rem;
+  margin-top: 1.75rem;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  padding: 1.25rem 1.25rem 1.15rem;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+  background: var(--paper);
+}
+.step:hover,
+.step:focus {
+  border-color: var(--ochre);
+  outline: none;
+}
+.step:focus-visible {
+  outline: 2px solid var(--brown-text);
+  outline-offset: 2px;
+}
+.stepNo {
+  font-family: var(--mono);
+  font-size: 2rem;
+  font-weight: 400;
+  line-height: 1;
+  color: var(--brown-text);
+}
+.step h3 {
+  margin-top: 0.9rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.step h3::after {
+  content: " +";
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.step:hover h3::after,
+.step:focus h3::after {
+  content: " −";
+}
+.step p {
+  display: none;
+  margin-top: 0.6rem;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.step:hover p,
+.step:focus p {
+  display: block;
+}
+
+/* ---------- how a task moves: three lanes ---------- */
+.lanes {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr) 3.5rem minmax(0, 1.2fr) 3.5rem minmax(0, 1fr);
+  column-gap: 0;
+  row-gap: 0.5rem;
+  margin-top: 1.25rem;
+}
+/* The account server's lane is one band, header to last row: it starts
+   after the number column and the first gutter (1.75 + 3.5rem) and takes
+   1.2 of the 3.2 shares the lanes split. */
+.lanes::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: calc(5.25rem + (100% - 8.75rem) / 3.2);
+  width: calc((100% - 8.75rem) * 1.2 / 3.2);
+  border-radius: 0.5rem;
+  background: var(--tint);
+}
+.lanes > * {
+  position: relative;
+}
+.laneHead {
+  padding: 0.5rem 0.85rem;
+  border-bottom: 1px solid var(--ink);
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+.rowNo {
+  align-self: center;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  text-align: center;
+  color: var(--brown-text);
+}
+.cell {
+  padding: 0.7rem 0.85rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--ink);
+}
+.link {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ochre);
+}
+.link svg {
+  width: 2.5rem;
+  height: 0.75rem;
+}
+.linkBack svg {
+  transform: scaleX(-1);
+}
+/* Phones: the same five steps as plain sentences. */
+.flow {
+  display: none;
+}
+
+/* ---------- the update: five stages in a row ---------- */
+.pipe {
+  --pipe-gap: 1.5rem;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 2.25rem var(--pipe-gap);
+  margin-top: 1.5rem;
+  padding: 0;
+  list-style: none;
+}
+.pipe li {
+  position: relative;
+  padding-top: 0.85rem;
+  border-top: 1px solid var(--ink);
+  font-size: 0.875rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.pipe li:last-child {
+  border-top: 2px solid var(--ochre);
+}
+.pipeNo {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  color: var(--brown-text);
+}
+.pipe b {
+  display: block;
+  margin-top: 0.2rem;
+  font-size: 1rem;
+  font-weight: 600;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.pipeArrow {
+  position: absolute;
+  top: -0.4rem;
+  right: calc(var(--pipe-gap) * -1);
+  width: var(--pipe-gap);
+  height: 0.75rem;
+  color: var(--ochre);
+}
+/* An SVG with only a viewBox would lay itself out at 300px wide. */
+.pipeArrow svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.pipe code {
+  font-family: var(--mono);
+  font-size: 0.875em;
+  color: var(--brown-text);
+}
+
+/* ---------- what the site holds ---------- */
+.trust {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2.5rem 1.75rem;
+  margin-top: 1.75rem;
+  padding: 0;
+  list-style: none;
+}
+.trust h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.trust h3 svg {
+  flex: none;
+  color: var(--brown-text);
+}
+.trust ul {
+  margin-top: 0.85rem;
+  padding: 0;
+  list-style: none;
+}
+.trust ul li {
+  position: relative;
+  padding-left: 1.1rem;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.trust ul li + li {
+  margin-top: 0.6rem;
+}
+.trust ul li::before {
+  content: "";
+  position: absolute;
+  top: 0.78em;
+  left: 0;
+  width: 0.5rem;
+  height: 1px;
+  background: var(--ochre);
+}
+.trustItem {
+  padding-top: 1rem;
+  border-top: 1px solid var(--ink);
+}
+
+/* ---------- technical details ---------- */
+.spec {
+  width: 100%;
+  margin-top: 1.5rem;
+  border-collapse: collapse;
+  font-size: 1rem;
+  line-height: 1.6;
+  color: var(--ink);
+}
+.spec th,
+.spec td {
+  padding: 0.85rem 1.25rem 0.85rem 0;
+  border-bottom: 1px solid var(--border-soft);
+  text-align: left;
+  vertical-align: top;
+}
+.spec th {
+  padding-bottom: 0.5rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.spec td {
+  color: var(--ink);
+  transition: none;
+}
+.spec td:first-child {
+  width: 10.5rem;
+  font-family: var(--mono);
+  font-size: 0.875rem;
+  white-space: normal;
+  color: var(--brown-text);
+}
+.spec tbody tr:last-child td {
+  border-bottom: 1px solid var(--border-soft);
+}
+.spec code {
+  font-family: var(--mono);
+  font-size: 0.875em;
+  color: var(--brown-text);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- footer ---------- */
+.footer {
+  margin-top: 5rem;
+  padding: 0;
+  border-top: 1px solid var(--border-soft);
+  color: var(--ink-2);
+  font-size: 0.875rem;
+  text-align: left;
+  line-height: 1.6;
+}
+.footerCta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem 1.25rem;
+  padding: 2.5rem 0;
+}
+.footerCta p {
+  margin-right: auto;
+  font-size: 1.25rem;
+  font-weight: 600;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+.footerLine {
+  padding-bottom: 2rem;
+}
+
+/* ---------- narrow screens ---------- */
+@media (max-width: 1000px) {
+  .toc {
+    gap: 1rem;
+  }
+  .pipe {
+    --pipe-gap: 1.25rem;
+    gap: 1.75rem var(--pipe-gap);
+  }
+}
+/* Below this the three lanes are too narrow for their sentences: the
+   same five steps read as a list. */
+@media (max-width: 960px) {
+  .lanes {
+    display: none;
+  }
+  .flow {
+    display: grid;
+    margin-top: 1.25rem;
+    padding: 0;
+    list-style: none;
+  }
+  .flow li {
+    position: relative;
+    padding: 0.7rem 0.85rem 0.7rem 2.6rem;
+    border: 1px solid var(--border);
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+    line-height: 1.55;
+    color: var(--ink);
+  }
+  .flow li + li {
+    margin-top: 0.5rem;
+  }
+  .flow .rowNo {
+    position: absolute;
+    top: 0.75rem;
+    left: 0.85rem;
+  }
+}
+@media (max-width: 860px) {
+  /* The header stops following the page, and keeps its section links: they
+     wrap to a second row under the mark and the button. */
+  .header {
+    position: static;
+  }
+  .toc {
+    order: 3;
+    flex: 1 0 100%;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+    margin-left: 0;
+  }
+  .toc a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.75rem;
+    padding: 0;
+  }
+  .download {
+    margin-left: auto;
+  }
+  .hero {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.5rem;
+    padding: 2.5rem 0 3.5rem;
+  }
+  .heroArt {
+    order: -1;
+    justify-content: flex-start;
+  }
+  .heroArt img {
+    max-width: 17.5rem;
+  }
+  .title {
+    font-size: 2.25rem;
+  }
+  .split {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+  .split .figure {
+    order: 2;
+  }
+  .pipe {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.25rem;
+  }
+  .pipeArrow {
+    display: none;
+  }
+  .pipe li:not(:last-child)::after {
+    content: "";
+    position: absolute;
+    top: 100%;
+    left: 0;
+    width: 1px;
+    height: 1.25rem;
+    background: var(--ochre);
+  }
+  .trust {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.75rem;
+  }
+  .section {
+    margin-top: 3.5rem;
+  }
+  .sub,
+  .block {
+    margin-top: 2.5rem;
+  }
+}
+@media (max-width: 640px) {
+  .steps,
+  .looks {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .title {
+    font-size: 2rem;
+  }
+  .lede {
+    font-size: 1.125rem;
+  }
+  /* The three columns become three named entries — number, name, its
+     sentence — and the shot follows them. Both grids dissolve
+     (display: contents) so their items can be reordered in .anatomy. */
+  .anatomy {
+    display: flex;
+    flex-direction: column;
+  }
+  .cols,
+  .notes {
+    display: contents;
+  }
+  .tag,
+  .note {
+    padding: 0;
+    border: 0;
+    font-family: var(--sans);
+    font-size: 1rem;
+    letter-spacing: 0;
+    text-transform: none;
+    color: var(--ink);
+  }
+  .tag {
+    margin-top: 1.25rem;
+    font-weight: 600;
+  }
+  .tag:nth-child(1) {
+    order: 1;
+    margin-top: 1.75rem;
+  }
+  .note:nth-child(1) {
+    order: 2;
+  }
+  .tag:nth-child(2) {
+    order: 3;
+  }
+  .note:nth-child(2) {
+    order: 4;
+  }
+  .tag:nth-child(3) {
+    order: 5;
+  }
+  .note:nth-child(3) {
+    order: 6;
+  }
+  .note {
+    margin-top: 0.25rem;
+    padding-left: 2rem;
+    color: var(--ink-2);
+  }
+  .anatomy .shot {
+    order: 7;
+    margin-top: 1.5rem;
+  }
+  .spec,
+  .spec tbody,
+  .spec tr,
+  .spec td {
+    display: block;
+  }
+  .spec thead {
+    display: none;
+  }
+  .spec tbody tr:last-child td {
+    border-bottom: 0;
+  }
+  .spec tr {
+    padding: 0.85rem 0;
+    border-bottom: 1px solid var(--border-soft);
+  }
+  .spec td {
+    padding: 0.15rem 0;
+    border: 0;
+  }
+  .spec td:first-child {
+    width: auto;
+    font-weight: 600;
+  }
+  .brand span {
+    display: none;
+  }
+  .footerCta p {
+    flex-basis: 100%;
+  }
+}

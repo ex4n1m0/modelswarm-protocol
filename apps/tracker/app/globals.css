@@ -124,18 +124,37 @@ a.dl .fmt { color: var(--text-3); font-family: var(--mono); font-size: 0.72rem; 
    pages keep the navy/cyan set. The black ink carries the headings, the
    titles and the primary button; the brown carries labels, secondary text,
    links, borders and hovers. The rules after the mapping cover what the
-   shared rules hardcode in navy/cyan. */
+   shared rules hardcode in navy/cyan.
+   2026-12-20 (redesign): the brown that reads as small text is a deeper
+   twin — #834D0F, 5.4:1 on the paper where the art's own #965C18 gives
+   4.25:1 and fails body text; the art's brown stays for lines, borders and
+   type large enough not to need it (--ochre, which the landing's stylesheet
+   reads for its arrows, dashes and accents). A deeper brown again backs
+   fills that carry paper-colored text (5.97:1). The page's own rules live
+   in app/landing.module.css; nothing here names the layout. */
 .dz {
   color-scheme: light;
   --bg: var(--paper);
   --bg-hero: var(--paper);
   --text: var(--ink);
-  --text-2: var(--ochre);
-  --text-3: var(--ochre);
-  --accent: var(--ochre);
-  --accent-2: var(--ochre);
+  --text-2: var(--brown-text);
+  --text-3: var(--brown-text);
+  --accent: var(--brown-text);
+  --accent-2: var(--brown-text);
   --border: rgba(150, 92, 24, 0.42);
   --border-soft: rgba(150, 92, 24, 0.26);
+  /* The landing's own inks (measured 2026-12-20, WCAG ratios on the paper:
+     brown-text 5.38:1, ink-2 6.17:1, paper on brown-deep 5.97:1). */
+  --brown-text: #834d0f;
+  --brown-deep: #7a470d;
+  --ink-2: #46535a;
+  --tint: #f5f0e6;
+  /* The shared table-row hover paints --surface-2 under the row (navy on
+     the other routes); on the paper it is the tint. --surface goes with it,
+     though the landing draws no card. */
+  --surface: var(--paper);
+  --surface-2: var(--tint);
+  --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);
@@ -145,42 +164,11 @@ a.dl .fmt { color: var(--text-3); font-family: var(--mono); font-size: 0.72rem; 
 html:has(.dz) { background: var(--paper); color-scheme: light; }
 body:has(.dz) { background: var(--paper); color: var(--ink); }
 .dz .skip { background: var(--ink); color: var(--paper); }
-.dz .btn { background: var(--ink); color: var(--paper); }
-.dz .btn:hover { background: var(--ochre); color: var(--paper); }
-.dz .btn.ghost { background: transparent; color: var(--ink); }
-.dz .btn.ghost:hover { background: transparent; border-color: var(--accent); color: var(--accent); }
-.dz .navlink:hover { color: var(--ink); }
 .dz a { text-decoration-color: rgba(150, 92, 24, 0.45); }
-/* The mark on its own paper: the art's background is the page's now, so the
-   image has no edge left to show. Its paper still drifts about two levels
-   darker along the top and bottom and lighter at the sides (a vignette of
-   the original), so the outer few percent fade out — all paper there: the
-   drawing sits 6% in from the sides, 22% from the top, 28% from the bottom. */
-.dz .mark {
-  max-width: 100%;
-  height: auto;
-  -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent), linear-gradient(180deg, transparent, #000 10%, #000 88%, transparent);
-  -webkit-mask-composite: source-in;
-  mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent), linear-gradient(180deg, transparent, #000 10%, #000 88%, transparent);
-  mask-composite: intersect;
-}
-/* Deeparzak landing enrichment (owner directive 2026-12-20): the window's
-   shots, the flat diagrams, and the facts table — all on the mark's paper.
-   The shared .tblcard/.table rules hardcode the navy surface, so the paper
-   takes them back here; the table's body text reads the ink, its first
-   column the brown. */
-.dz { --surface: var(--paper); --surface-2: #f2ecdf; }
-.dz .tblcard { border-color: var(--border); }
-.dz table td { color: var(--ink); }
-.dz table td:first-child { color: var(--ochre); }
-.dz .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 1.1rem; margin-top: 1rem; }
-.dz .shots .shot:first-child { grid-column: 1 / -1; }
-.dz .shot { margin: 0; }
-.dz .shot img { display: block; width: 100%; height: auto; border: 1px solid var(--border); border-radius: 10px; }
-.dz .shot figcaption { font-size: 0.8rem; color: var(--text-2); margin-top: 0.45rem; line-height: 1.6; }
-.dz .diag { display: block; width: 100%; height: auto; margin-top: 1rem; }
-.dz .diag text { font-family: var(--mono); fill: var(--ink); }
-.dz .diag .lbl { fill: var(--ochre); }
+/* (The landing's own blocks — the hero mark, the window's shots, the
+   diagrams and the facts table — live in app/landing.module.css; the
+   shared .tblcard/.table/.rule rules above stay for /reference and the
+   account pages.) */
 @media (max-width: 900px) {
   .steps { grid-template-columns: 1fr; }
 }

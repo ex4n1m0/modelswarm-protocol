@@ -1,9 +1,9 @@
 {
   "product": "remote-desktop",
-  "version": "0.16.3",
-  "url": "https://remote.deepflux.space/api/download/Deeparzak-0.16.3-x64-setup.exe",
-  "sha256_hex": "f1a37f819ef8846798fd2b1c216dbc8510598552ae1d80f222849cad6d53b1da",
-  "size_bytes": 7034355,
-  "notes": "Deeparzak 0.16.3: the app talks to the site at its own address (remote.deepflux.space) — a machine whose network could not reach the old name can now reach the model. The agent is Arzak by name (its pane, and how it introduces itself), and the human chat is Only Humans Chat. The divider follows the pointer from its first pixel, also after the window was made narrower. It carries everything of 0.16.2: the light theme in the website's colors (the dark theme under Config) and the divider; and of 0.16.1: many more tools for the agent, and the stop key (Esc pressed 3 times).",
+  "version": "0.16.4",
+  "url": "https://remote.deepflux.space/api/download/Deeparzak-0.16.4-x64-setup.exe",
+  "sha256_hex": "7e5b2833e20ec4732127c35460fe27e00866de5abcd7626a58024d8bd93638f5",
+  "size_bytes": 7034842,
+  "notes": "Deeparzak 0.16.4: the Help menu's dead \"Open website\" item is gone (it opened nothing inside the app), the one-item Advanced category is folded into a single Settings dialog with the account block in it, and Only Humans Chat has a Clear button for the lines its window shows. It carries everything of 0.16.3: the app talks to the site at its own address (remote.deepflux.space), the agent is Arzak, the human chat is Only Humans Chat, the divider follows the pointer from its first pixel, the light theme in the website's colors with the dark one under Config — and of 0.16.1: 69 tools for the agent, and the stop key (Esc pressed 3 times).",
   "published_at": "2026-12-20"
 }

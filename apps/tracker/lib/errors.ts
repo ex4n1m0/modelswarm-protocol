@@ -25,9 +25,11 @@ export type ErrorCode =
   | "already_bound"
   | "already_claimed"
   | "unknown_machine"
-  // Additive (DeepClaw agent completions proxy): the paid-upstream conditions
-  // no msp-v1 code covered. Every pre-existing code keeps its frozen status.
+  // Additive (DeepClaw agent completions proxy + web search): the paid-upstream
+  // conditions no msp-v1 code covered. Every pre-existing code keeps its
+  // frozen status.
   | "model_not_configured"
+  | "search_not_configured"
   | "upstream_error";
 
 /** Frozen mapping (msp-v1 §3.4). unknown_profile is 404 on public catalog
@@ -57,6 +59,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   already_claimed: 409,
   unknown_machine: 404,
   model_not_configured: 503,
+  search_not_configured: 503,
   upstream_error: 502,
 };
 

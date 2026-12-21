@@ -19,6 +19,7 @@ import {
   AGENT_MAX_BODY_BYTES,
   AGENT_MAX_TOOLS,
   AGENT_MODEL_ID,
+  AGENT_UPSTREAM_TIMEOUT_MS,
   AGENT_UPSTREAM_URL,
 } from "@/lib/constants";
 import { MAX_BODY_BYTES } from "@/lib/envelope";
@@ -448,5 +449,85 @@ describe("agent completions: upstream passthrough", () => {
     await rig.store.refundAgentAllowance(acct.userId, day); // no row yet — no-op
     const take = await rig.store.takeAgentAllowance(acct.userId, day, AGENT_DAILY_LIMIT, rig.nowMs);
     expect(take).toEqual({ ok: true, used: 1 });
+  });
+});
+
+describe("agent completions: who ended the call decides the unit", () => {
+  // A failed paid call is refunded UNLESS the caller is the one who ended it
+  // (the search route's rule, pinned in tests/agent-search.test.ts): the
+  // upstream may already have billed the owner for a completion nobody waited
+  // for, and a refund would let a client get model calls for free — sign, let
+  // the server call, hang up, repeat — outside the day's cap. The server's
+  // own deadline counts as the server's end.
+
+  /** signedRequest cannot carry a signal: rebuild its request with one, so a
+   *  test can hang up on the route the way a client does. */
+  async function agentRequestWithSignal(m: Enrolled, body: unknown, signal: AbortSignal): Promise<Request> {
+    const signed = signedRequest(m.keys, m.installationId, m.session, "/api/v1/account/agent/completions", JSON.stringify(body), rig.ctx.now);
+    return new Request(signed.url, { method: "POST", headers: signed.headers, body: await signed.text(), signal });
+  }
+
+  /** An upstream that never answers on its own: it ends — as a fetch
+   *  rejection — only when its signal aborts. Resolves once the route is
+   *  inside the call. */
+  function hangUntilAborted(): Promise<void> {
+    let announceCall: () => void = () => {};
+    const called = new Promise<void>((resolve) => {
+      announceCall = resolve;
+    });
+    vi.spyOn(globalThis, "fetch").mockImplementation((_url: unknown, init?: RequestInit) => {
+      return new Promise<Response>((_resolve, reject) => {
+        init!.signal!.addEventListener("abort", () => reject(new DOMException("This operation was aborted", "AbortError")), { once: true });
+        announceCall();
+      });
+    });
+    return called;
+  }
+
+  it("a client that hangs up mid-call keeps its unit: 502, then 429 under a limit of 1", async () => {
+    const { m } = await boundMachine("agent-hangup");
+    setEnv("AGENT_DAILY_LIMIT", "1");
+    const controller = new AbortController();
+    const req = await agentRequestWithSignal(m, MIN_BODY, controller.signal);
+    const called = hangUntilAborted();
+
+    const pending = agentRoute.POST(req);
+    await called; // the route is inside fetch
+    controller.abort(); // the client goes away
+    const res = await pending;
+    expect(res.status).toBe(502);
+    expect(await errCode(res)).toBe("upstream_error");
+    // The unit STAYS spent: under the limit of 1 the next completion is refused.
+    const again = await agentCall(m, MIN_BODY);
+    expect(again.status).toBe(429);
+    expect(await errCode(again)).toBe("rate_limited");
+  });
+
+  it("the server's own deadline ends a call -> the unit goes back", async () => {
+    const { m } = await boundMachine("agent-deadline");
+    setEnv("AGENT_DAILY_LIMIT", "1");
+    const controller = new AbortController();
+    const req = await agentRequestWithSignal(m, MIN_BODY, controller.signal);
+    // The server's deadline, under the test's control: it fires when told to.
+    const deadline = new AbortController();
+    const timeoutSpy = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => deadline.signal);
+    const called = hangUntilAborted();
+
+    const pending = agentRoute.POST(req);
+    await called;
+    // How a slow call really ends: the app's own request timeout (55 s, like
+    // the server's) fires a little before the server's, so the caller closes
+    // first...
+    controller.abort();
+    // ...and then the server's deadline does.
+    deadline.abort();
+    const res = await pending;
+    expect(res.status).toBe(502);
+    expect(await errCode(res)).toBe("upstream_error");
+    expect(timeoutSpy).toHaveBeenCalledWith(AGENT_UPSTREAM_TIMEOUT_MS);
+    // The unit came back: the deadline was reached, so this was no mere
+    // hang-up — with limit=1 the retry still passes (it would be 429 otherwise).
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response(JSON.stringify(COMPLETION), { status: 200, headers: { "content-type": "application/json" } }));
+    expect((await agentCall(m, MIN_BODY)).status).toBe(200);
   });
 });

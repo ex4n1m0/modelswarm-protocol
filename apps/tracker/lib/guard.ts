@@ -90,7 +90,7 @@ export async function guardPublicBody<S extends z.ZodTypeAny>(
  *  mirroring the reference. An explicitly injected store (tests via
  *  setHubStore) is returned unchanged. The 503 body uses the reference's plain
  *  {error} shape — a hub-universe config condition outside the frozen msp-v1
- *  error taxonomy (no ErrorCode maps to 503). */
+ *  error taxonomy, which has no code for it. */
 export function guardHubStore(): { ok: true; store: HubStore } | { ok: false; response: Response } {
   const ctx = getTrackerContext();
   try {

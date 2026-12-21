@@ -21,15 +21,20 @@
 // per-UTC-day allowance (agent_allowance, migration 0016; default
 // AGENT_DAILY_LIMIT, env-tunable). The take is an atomic upsert-increment, so
 // concurrent serverless instances can never overshoot the cap. Exhausted →
-// 429 rate_limited + Retry-After (seconds to the next UTC midnight). A unit is
-// REFUNDED when the paid call fails (fetch error / non-OK / non-JSON), so an
-// upstream outage cannot drain the day's allowance and lock the account out.
+// 429 rate_limited + Retry-After (seconds to the next UTC midnight). WHO
+// ENDED a failed call then decides the unit: a call the CALLER abandoned (it
+// hung up) keeps it — the upstream may have billed the owner for a
+// completion nobody waited for — while one that failed on its own (fetch
+// error / non-OK / non-JSON, the server's own 55 s deadline included) is
+// REFUNDED, so an upstream outage cannot drain the day's allowance and lock
+// the account out. The search route (account/agent/search) draws on the same
+// allowance under the same rule.
 // No key configured → 503 model_not_configured (fail closed, and no allowance
 // is burned on a misconfigured server). Upstream failure → 502 upstream_error;
 // the upstream status is logged, never the key or any body (F3).
 
+import { agentDailyLimit, agentUpstreamUrl } from "@/lib/agent-upstream";
 import {
-  AGENT_DAILY_LIMIT,
   AGENT_MAX_BODY_BYTES,
   AGENT_MODEL_ID,
   AGENT_UPSTREAM_TIMEOUT_MS,
@@ -102,6 +107,22 @@ export async function POST(req: Request): Promise<Response> {
   // Only the validated conversation is forwarded — never a client-supplied
   // model, key or url (the strict schema rejected those at parse time).
   const value = parsed.value;
+  // The server's own deadline, kept apart from the caller's signal because
+  // WHICH of the two ended a failed call decides who keeps the unit.
+  const deadline = AbortSignal.timeout(AGENT_UPSTREAM_TIMEOUT_MS);
+  // A caller that hung up keeps its unit. The upstream may already have
+  // billed the owner for a completion nobody waited for, and a refund would
+  // let a client get model calls for free — sign, let the server call, hang
+  // up, repeat — outside the day's cap.
+  //
+  // `!deadline.aborted` is essential. The app's own request timeout equals
+  // the server's (55 s for the model call) and starts a little earlier, so
+  // on a slow upstream the caller is ALWAYS the one who closes first: by the
+  // time the deadline fires, req.signal is aborted too. Without the clause
+  // every such call would pass for a hang-up and keep its unit — an upstream
+  // outage would drain the day's allowance call by call, which is exactly
+  // what the refund exists to prevent.
+  const callerHungUp = () => req.signal.aborted && !deadline.aborted;
   let upstream: Response;
   try {
     upstream = await fetch(upstreamUrl, {
@@ -115,15 +136,15 @@ export async function POST(req: Request): Promise<Response> {
         stream: false,
       }),
       // Abort on client disconnect OR the 55 s upstream deadline.
-      signal: AbortSignal.any([req.signal, AbortSignal.timeout(AGENT_UPSTREAM_TIMEOUT_MS)]),
+      signal: AbortSignal.any([req.signal, deadline]),
     });
   } catch {
     // Never log the error object: it could carry request detail. The key and
     // both bodies stay out of every log line (F3).
-    logEvent("error", { code: "upstream_error", path, reason: "fetch_failed", clientAborted: req.signal.aborted });
-    // The paid call never landed — give the unit back so an upstream outage
-    // cannot drain the account's day allowance (security review 2026-12-19).
-    await ctx.store.refundAgentAllowance(owner.userId, dayKey);
+    logEvent("error", { code: "upstream_error", path, reason: "fetch_failed", clientAborted: req.signal.aborted, deadline: deadline.aborted });
+    // Who ended the call decides the unit (callerHungUp above): every end
+    // but the caller's own gives it back.
+    if (!callerHungUp()) await ctx.store.refundAgentAllowance(owner.userId, dayKey);
     return jsonErrorFor("upstream_error", "model upstream request failed", true);
   }
   if (!upstream.ok) {
@@ -135,36 +156,12 @@ export async function POST(req: Request): Promise<Response> {
   try {
     completion = await upstream.json();
   } catch {
-    logEvent("error", { code: "upstream_error", path, reason: "not_json" });
-    await ctx.store.refundAgentAllowance(owner.userId, dayKey);
+    // The body is read on the same signal, so a hang-up or the deadline can
+    // end the read too. Why it failed — by the same test as the refund.
+    const reason = callerHungUp() ? "caller_hung_up" : deadline.aborted ? "deadline" : "not_json";
+    logEvent("error", { code: "upstream_error", path, reason });
+    if (!callerHungUp()) await ctx.store.refundAgentAllowance(owner.userId, dayKey);
     return jsonErrorFor("upstream_error", "model upstream returned a non-JSON body", true);
   }
   return jsonOk(completion);
-}
-
-/// Env allowance parse — missing or non-positive falls back to the frozen
-/// default (mirrors fairThreshold in the peer routes; never 0, which would
-/// refuse every call).
-function agentDailyLimit(): number {
-  const parsed = Number.parseInt(process.env.AGENT_DAILY_LIMIT ?? "", 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : AGENT_DAILY_LIMIT;
-}
-
-/// The paid upstream for this deployment: env AGENT_UPSTREAM_URL when it is
-/// an https URL, else the default in constants. Anything else — a typo, a
-/// plain-http host — is ignored with a log line rather than trusted, because
-/// the key travels to this URL. Read per request (like agentDailyLimit), so
-/// a changed env needs no restart and tests can set it.
-function agentUpstreamUrl(): string {
-  const raw = (process.env.AGENT_UPSTREAM_URL ?? "").trim();
-  if (raw) {
-    try {
-      const url = new URL(raw);
-      if (url.protocol === "https:") return url.toString();
-      logEvent("warn", { code: "agent_upstream_url_ignored", reason: "not_https" });
-    } catch {
-      logEvent("warn", { code: "agent_upstream_url_ignored", reason: "not_a_url" });
-    }
-  }
-  return AGENT_UPSTREAM_URL;
 }

@@ -111,10 +111,12 @@ export const AGENT_MAX_BODY_BYTES = 4 * 1024 * 1024;
  *  the model was ever asked). */
 export const AGENT_MAX_TOOLS = 128;
 
-/** Per-account per-UTC-day completion allowance (env AGENT_DAILY_LIMIT
- *  overrides; missing or non-positive falls back to this default). Durable
- *  in agent_allowance (migration 0016) — the in-memory per-minute limiter
- *  is per-warm-lambda and explicitly not for exact quota accounting. */
+/** Per-account per-UTC-day agent allowance (env AGENT_DAILY_LIMIT overrides;
+ *  missing or non-positive falls back to this default). One unit is one paid
+ *  upstream call — a completion or a search — and both agent routes draw
+ *  from the same pool. Durable in agent_allowance (migration 0016) — the
+ *  in-memory per-minute limiter is per-warm-lambda and explicitly not for
+ *  exact quota accounting. */
 export const AGENT_DAILY_LIMIT = 300;
 
 /** The owner's paid upstream: an OpenAI-compatible chat-completions URL —
@@ -132,3 +134,30 @@ export const AGENT_MODEL_ID = "deepseek-v4-1-flash-uncensored";
 /** Upstream fetch deadline. The route's maxDuration is 60 s; 55 s leaves
  *  headroom to answer before the platform kills the invocation. */
 export const AGENT_UPSTREAM_TIMEOUT_MS = 55_000;
+
+// -- DeepClaw agent web search (POST /account/agent/search) ----------------
+// The app's agent has a web_search tool; every search asks this second
+// proxy route, which calls Z.ai's standalone Web Search API with the SAME
+// key as the model upstream (MODEL_API_KEY) — no second key, no new env.
+
+/** Z.ai's Web Search API — the only address the search route ever calls. A
+ *  constant, not env: the model key travels to it. */
+export const AGENT_SEARCH_URL = "https://api.z.ai/api/paas/v4/web_search";
+
+/** The origin the MODEL upstream (env AGENT_UPSTREAM_URL) must have for
+ *  search to be offered. The key sent to AGENT_SEARCH_URL is the model key,
+ *  so it is a Z.ai key only while the model upstream is Z.ai; on any other
+ *  origin — the default (Venice AI) included — it belongs to another
+ *  provider, and the route answers 503 search_not_configured without
+ *  calling fetch: no key may ever travel to the wrong host. */
+export const AGENT_SEARCH_HOST = "https://api.z.ai";
+
+/** Results one search may ask for (the body's `max_results`: 1..20) and
+ *  gets when it asks for nothing. A sanity bound on what is forwarded —
+ *  the allowance bounds the cost. */
+export const AGENT_SEARCH_MAX_RESULTS = 20;
+export const AGENT_SEARCH_DEFAULT_RESULTS = 8;
+
+/** Search upstream fetch deadline. The route's maxDuration is 30 s; 25 s
+ *  leaves headroom to answer before the platform kills the invocation. */
+export const AGENT_SEARCH_TIMEOUT_MS = 25_000;

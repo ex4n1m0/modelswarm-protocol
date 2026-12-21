@@ -11,7 +11,7 @@
 // golden-vector gate (scripts/validate-vectors.mjs via catalog/schema-v2.json).
 
 import { z } from "zod";
-import { AGENT_MAX_TOOLS } from "@/lib/constants";
+import { AGENT_MAX_TOOLS, AGENT_SEARCH_MAX_RESULTS } from "@/lib/constants";
 
 const Hex32 = z.string().regex(/^[0-9a-f]{64}$/, "64 lowercase hex chars");
 const ProfileId = z.string().regex(/^msp1:[0-9a-f]{64}$/, "msp1:<64 hex>");
@@ -506,5 +506,21 @@ export const AgentCompletionsSchema = z
     messages: z.array(AgentMessageSchema).min(1).max(512),
     tools: z.array(AgentToolSchema).max(AGENT_MAX_TOOLS).optional(),
     max_tokens: z.number().int().min(1).max(8192).optional(),
+  })
+  .strict();
+
+// -- DeepClaw agent web search (POST /account/agent/search) ----------------
+// The app's agent asks for a web search: the query text and an optional
+// bound on the result count. The SERVER names the provider, the engine and
+// the key — the client sends none of them, and not the upstream's raw knobs
+// either: the top level is .strict(), so model / url / key / count /
+// search_engine and every other unlisted field are 400 invalid_body. The
+// query is trimmed and then bounded (500 chars): a blank or whitespace-only
+// one is refused.
+
+export const AgentSearchSchema = z
+  .object({
+    query: z.string().trim().min(1).max(500),
+    max_results: z.number().int().min(1).max(AGENT_SEARCH_MAX_RESULTS).optional(),
   })
   .strict();

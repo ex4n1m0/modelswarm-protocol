@@ -76,7 +76,15 @@ stay as they were.
   and still the code's default — Venice AI, `deepseek-v4-1-flash-uncensored`,
   with the OnlyHumans site's key. Vercel stores the key as a Sensitive
   secret, which cannot be copied between projects through the API.
-  `AGENT_DAILY_LIMIT` is unset: 300 completions per account per day.
+  `AGENT_DAILY_LIMIT` is unset: 300 agent calls (completions and searches)
+  per account per day.
+  Added 2026-12-21: `POST /api/v1/account/agent/search` serves the app's
+  `web_search` tool, and is offered only while `AGENT_UPSTREAM_URL` is on
+  `api.z.ai` — the route calls `https://api.z.ai/api/paas/v4/web_search`
+  with that same Z.ai key, at $0.01 a search on the owner's balance. A
+  search takes one unit of the same 300-a-day allowance. A call the caller
+  abandons keeps its unit; a call that fails — the upstream down, a non-OK
+  status, an unreadable body, or the server's own deadline — gives it back.
 - **The pause of 2026-12-18.** This project and `remote-signaling` were
   replaced by static "ModelSwarm — Paused" pages in that cleanup. A deploy
   of this branch ends the pause for the tracker, which Deeparzak needs.

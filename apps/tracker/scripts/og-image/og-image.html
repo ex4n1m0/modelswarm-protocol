@@ -82,15 +82,25 @@
     filter: brightness(1.02);
     mix-blend-mode: darken;
   }
+  /* The page's category line, as its hero wears it above the title. */
+  .kicker {
+    margin: 14px 0 0;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    white-space: nowrap;
+    color: var(--brown-text);
+  }
   .title {
-    margin: 34px 0 0;
+    margin: 10px 0 0;
     font-size: var(--title);
     font-weight: 600;
     line-height: 1.06;
     letter-spacing: -0.025em;
   }
   .lede {
-    margin: 24px 0 0;
+    margin: 20px 0 0;
     font-size: var(--lede);
     line-height: 1.4;
     color: var(--ink-2);
@@ -98,7 +108,7 @@
   .foot {
     position: absolute;
     left: var(--pad);
-    bottom: 58px;
+    bottom: 46px;
     display: flex;
     align-items: baseline;
     gap: 14px;
@@ -132,8 +142,9 @@
   <div class="card">
     <div>
       <div class="brand"><img src="mark.png" alt=""><span>Deeparzak</span></div>
-      <h1 class="title">One agent.<br>Every machine<br>you own.</h1>
-      <p class="lede">Talk to the one where you are —<br>it hands tasks to the others.</p>
+      <p class="kicker">Remote support for all your computers</p>
+      <h1 class="title">One place.<br>Every machine.<br>Ask — it acts.</h1>
+      <p class="lede">You say what needs doing —<br>its agent works the machine.</p>
     </div>
     <div class="art"><img src="mark.png" alt=""></div>
   </div>

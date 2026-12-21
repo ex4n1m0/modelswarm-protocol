@@ -10,8 +10,8 @@
 // project's other alias).
 export const SITE_URL = "https://remote.deepflux.space";
 export const SITE_NAME = "Deeparzak";
-export const TITLE = "Deeparzak — one agent on every machine you own";
+export const TITLE = "Deeparzak — remote support for all your computers, by agent";
 export const DESCRIPTION =
-  "An assistant on each machine of your account: talk to the one where you are, " +
-  "and it hands tasks to the others over an end-to-end chat the server never sees. " +
-  "One model, no API key to paste.";
+  "Control every computer you look after from one place: say what needs doing, " +
+  "and the agent on that machine works its keyboard, mouse and apps — no remote " +
+  "screen to drive. 64-bit Windows.";

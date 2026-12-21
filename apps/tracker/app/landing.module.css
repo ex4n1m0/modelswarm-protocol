@@ -110,6 +110,17 @@
   gap: 2rem;
   padding: 4rem 0 4.5rem;
 }
+/* What the product is for, said once above the title — the page's one
+   category line (the same style as the tags under the window shot). */
+.kicker {
+  margin: 0 0 0.75rem;
+  font-family: var(--mono);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--brown-text);
+}
 .title {
   font-size: 3rem;
   font-weight: 600;

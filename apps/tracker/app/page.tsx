@@ -23,6 +23,13 @@
 // code (agent_dm.rs: the task is a sealed direct message between the two
 // machines' chat nodes, relayed by the account server's chat hub, directly
 // or through its mailbox) and the installed build (not code-signed).
+// Copy, 2026-12-21 (the owner, on a visitor's advice: "make it more clear
+// … that this tool is for remote support … control many computers from one
+// location"): the page now says first what it is FOR — many computers, one
+// place, by agent rather than by a remote screen — and claims only what the
+// agent's own tool list does (ADR-021: it looks at a screen, clicks, drags,
+// types and presses keys, opens and drives apps). There is no remote
+// desktop, and the page says so where a visitor would look for one.
 
 import { Fragment, type ReactNode } from "react";
 import type { Metadata, Viewport } from "next";
@@ -220,7 +227,11 @@ const SPECS: Array<[string, ReactNode]> = [
   ],
   [
     "the agent",
-    "Sixty-nine tools — shell, files, programs, windows, the clipboard, the web, system controls. Every call runs on that machine. The agent reaches the model through the account server; the model never connects to the machine.",
+    "Sixty-nine tools — the screen, keyboard and mouse, the shell, files, programs, windows, the clipboard, the web, system controls. Every call runs on that machine. The agent reaches the model through the account server; the model never connects to the machine.",
+  ],
+  [
+    "another machine",
+    "No screen is streamed to you. Its own agent takes the instruction — sealed, through the account server — works that computer with the same tools, and sends the answer back the same way.",
   ],
   ["the stop key", "Press Escape three times to stop the agent mid-task."],
   ["the model", "One model behind the site — you never paste an API key, and each account has a daily cap."],
@@ -252,13 +263,15 @@ export default function Home() {
       <div className="wrap" id="content" tabIndex={-1}>
         <section className={styles.hero} aria-labelledby="title">
           <div>
+            <p className={styles.kicker}>Remote support for all your computers</p>
             <h1 className={styles.title} id="title">
-              One agent.<br />Every machine<br />you own.
+              One place.<br />Every machine.<br />Ask — it acts.
             </h1>
             <p className={styles.lede}>
-              Deeparzak puts an assistant on each machine of your account. Talk
-              to the one where you are — it hands tasks to the others, and they
-              answer through a chat the server never sees.
+              Deeparzak puts an agent on every computer you own. Tell it what
+              needs doing and the agent on that machine takes over its
+              keyboard, mouse and apps, does the work, and reports back — from
+              any of them, starting with the one you&apos;re sitting at.
             </p>
             <div className={styles.cta}>
               <a className={styles.primary} href={manifest.url}>
@@ -324,15 +337,16 @@ export default function Home() {
           <div className={styles.split}>
             <div>
               <h3 className={styles.sub + " " + styles.splitTitle}>
-                Hand a task to
+                Another machine,
                 <br />
-                another machine.
+                worked from here.
               </h3>
               <p className={styles.splitText}>
-                Pick a machine from the rail. Tell that machine&apos;s agent what to
-                do — only where its switch is on — and the answer lands in the
-                same pane. The switch is this window&apos;s agent&apos;s scope only:
-                it binds no other machine, and off is the default.
+                Pick a machine from the rail and say what needs doing there —
+                an install, a setting, a click through an app. Its agent does
+                it, only where its switch is on, and the answer lands in the
+                same pane. That switch binds only this window&apos;s agent — no
+                other machine — and off is the default.
               </p>
             </div>
             <figure className={styles.figure}>
@@ -409,12 +423,13 @@ export default function Home() {
             </li>
             <li className={styles.step} tabIndex={0}>
               <span className={styles.stepNo}>03</span>
-              <h3>Ask — and let it delegate</h3>
+              <h3>Ask here — it acts there</h3>
               <p>
-                Type to the assistant where you are. It can hand a task to
-                another machine&apos;s agent when you&apos;ve turned that
-                machine&apos;s <b>Agent Listens</b> switch on — off by
-                default, yours to flip.
+                Type what you need done, and where. The agent where you are
+                can hand the job to the other machine&apos;s agent, which works
+                that computer — its apps, its keyboard and mouse, its settings
+                — when you&apos;ve turned that machine&apos;s <b>Agent
+                Listens</b> switch on: off by default, yours to flip.
               </p>
             </li>
           </ol>
@@ -422,9 +437,10 @@ export default function Home() {
           <div className={styles.block}>
             <h3 className={styles.sub}>How a task moves</h3>
             <p className={styles.intro}>
-              You prompt the agent on the machine you are at. It can hand a task
-              to another machine&apos;s agent — only where that machine&apos;s
-              person allows it — and the answer comes back to your window.
+              This is how one place reaches the rest. You prompt the agent on
+              the machine you are at. It can hand a task to another
+              machine&apos;s agent — only where that machine&apos;s person
+              allows it — and the answer comes back to your window.
             </p>
             <div className={styles.lanes}>
               <span />
@@ -495,7 +511,8 @@ export default function Home() {
               <ul role="list">
                 <li>
                   The agent&apos;s sixty-nine tools act on the machine it was asked
-                  on: its files, programs, windows and settings.
+                  on: its screen, keyboard and mouse, its files, programs,
+                  windows and settings.
                 </li>
                 <li>
                   The people&apos;s chat is end-to-end encrypted between the
@@ -528,6 +545,11 @@ export default function Home() {
                 Honest limits
               </h3>
               <ul role="list">
+                <li>
+                  Not a remote desktop: you watch no screen and move no mouse
+                  there. The other machine&apos;s agent does the clicking and
+                  typing, and you read what it did.
+                </li>
                 <li>The installer is not code-signed yet: Windows warns on the first run.</li>
                 <li>
                   The password is the only key to the fleet. Whoever has it can
@@ -562,7 +584,7 @@ export default function Home() {
 
         <footer className={styles.footer}>
           <div className={styles.footerCta}>
-            <p>One agent on every machine you own.</p>
+            <p>Every machine you look after, from the one you&apos;re at.</p>
             <a className={styles.primary} href={manifest.url}>
               Download for Windows
             </a>

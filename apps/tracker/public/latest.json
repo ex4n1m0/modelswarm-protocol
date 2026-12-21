@@ -1,9 +1,9 @@
 {
   "product": "remote-desktop",
-  "version": "0.16.6",
-  "url": "https://remote.deepflux.space/api/download/Deeparzak-0.16.6-x64-setup.exe",
-  "sha256_hex": "ddec84aeaff1ff3468b1c15bf5f66200946856250ab306329ce258446f20b280",
-  "size_bytes": 7048520,
-  "notes": "Deeparzak 0.16.6: the agent's web search is faster and steadier — it asks your account's server, which searches with the same provider as the agent's model; no more hold-backs after a few searches, and each result comes with a summary of its page. Each search is one call of the account's day allowance, the one the agent's own calls use. It carries everything of 0.16.5: a machine's display name set in Settings shows everywhere — in the machines list on every machine of the account and in Only Humans Chat — and the agent's downloads run like every other tool; of 0.16.4: one Settings dialog, and the Clear button on Only Humans Chat; of 0.16.3: the app talks to the site at remote.deepflux.space, the agent is Arzak, the divider follows the pointer from its first pixel; of 0.16.2: the light theme by default, the dark one under Config; and of 0.16.1: 69 tools for the agent, and the stop key (Esc pressed 3 times).",
+  "version": "0.17.0",
+  "url": "https://remote.deepflux.space/api/download/Deeparzak-0.17.0-x64-setup.exe",
+  "sha256_hex": "baca802e5eb43c445863105bdb6816e9332ff59a2f13f27f99bc32358eaa8171",
+  "size_bytes": 7330004,
+  "notes": "Deeparzak 0.17.0: the Commander — a second full-page tab beside Arzak, a dual-pane file manager between the computers of your account. One tab per computer: browse, copy and move whole folders both ways — a transfer that stops, by you or a dropped line or a restart, picks up where it left off — new folder, rename, and delete to the Recycle Bin, which asks first and never overwrites without your answer. Files travel computer to computer sealed, so the relay that carries them cannot read them; a Settings switch turns file access from other computers off. A Screenshot button on every machine's page takes that machine's picture and opens it. A machine's agent conversation now fills its pane, like the human chat. It carries everything of 0.16.6: the agent's web search through your account's server; of 0.16.5: a name set in Settings shows everywhere; of 0.16.4: one Settings dialog; of 0.16.3: remote.deepflux.space and the agent Arzak; of 0.16.2: the light theme; and of 0.16.1: 69 tools for the agent and the stop key (Esc pressed three times).",
   "published_at": "2026-12-21"
 }

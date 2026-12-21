@@ -1,0 +1,12 @@
+{
+  "name": "deeparzak-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Deeparzak ticket-authenticated byte relay between two desktop installations of one account (Node stdlib only, no dependencies)",
+  "type": "commonjs",
+  "main": "relay.js",
+  "scripts": {
+    "start": "node relay.js",
+    "test": "node --test"
+  }
+}

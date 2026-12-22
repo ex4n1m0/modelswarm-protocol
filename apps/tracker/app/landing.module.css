@@ -55,12 +55,10 @@
 }
 .brand img {
   display: block;
-  width: 3.625rem;
-  height: 1.25rem;
-  object-fit: cover;
-  object-position: 50% 46%;
-  filter: brightness(1.02);
-  mix-blend-mode: darken;
+  /* The rider in the straw hat, from the owner's drawing: mark-small is
+     that crop alone, on the page's paper, at three densities. */
+  width: 2.4375rem;
+  height: 2.4375rem;
 }
 .toc {
   display: flex;
@@ -148,22 +146,54 @@
     display: inline-block;
   }
 }
-/* The owner's own sentence at the left, the way in at the right. */
+/* The owner's own sentence at the left, the way in at the right — both from
+   the same top line, so the buttons stand level with the sentence they
+   follow. The note about the account goes under the sentence, in its lane;
+   on a phone the lanes stack in the order the markup has them (sentence,
+   buttons, note), so the way in stays in the first screen. */
 .heroRow {
   display: grid;
   grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+  grid-template-areas:
+    "lede actions"
+    "account actions";
   gap: 1.5rem 3rem;
-  align-items: end;
+  align-items: start;
   margin-top: 1.75rem;
 }
 .lede {
+  grid-area: lede;
   max-width: 56ch;
   margin: 0;
   font-size: 1.25rem;
   line-height: 1.5;
   color: var(--ink);
 }
+/* Why an account, and why it is safe — one note under the sentence: a rule
+   in the ochre marks it as an aside, nothing boxes it. Two short parts:
+   the need in the page's ink, then the reasons. */
+.account {
+  grid-area: account;
+  max-width: 56ch;
+  padding-left: 1.125rem;
+  border-left: 2px solid var(--ochre);
+  font-size: 1rem;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.accountLead,
+.accountBody {
+  margin: 0;
+}
+.accountLead {
+  font-weight: 600;
+  color: var(--ink);
+}
+.accountBody {
+  margin-top: 0.35rem;
+}
 .actions {
+  grid-area: actions;
   display: grid;
   gap: 0.9rem;
   justify-items: start;
@@ -765,10 +795,10 @@
 }
 
 /* ---------- the end: the mark, wide, and the way in ---------- */
-/* The drawing only (object-fit crops the empty paper around it), across
-   the whole width. The art's own paper gives way to the page: darken keeps
-   the darker of the two per pixel, and a 2% lift brings the art's paper —
-   measured one to two levels under the page's — level with it. */
+/* The drawing is already flat on the page's exact paper (see the note at the
+   top of page.tsx), so the plate is only its own size: no box, no blend, no
+   crop. It is capped at 100rem wide so it never grows taller than a screen
+   and, as its paper is the page's, the cap leaves no visible edge. */
 .footer {
   margin-top: 5rem;
   padding: 0;
@@ -778,33 +808,41 @@
   line-height: 1.6;
   text-align: left;
 }
+.plate {
+  position: relative;
+  width: min(100%, 100rem);
+  margin: 0 auto;
+}
 .frieze {
   display: block;
   width: 100%;
-  /* height:auto: the image's own height attribute would otherwise fix the
-     box at the paper's full height and the empty margins would stay. */
   height: auto;
-  aspect-ratio: 1060 / 355;
-  object-fit: cover;
-  object-position: 50% 42%;
-  filter: brightness(1.02);
-  mix-blend-mode: darken;
 }
-.footerCta {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.75rem 1.25rem;
-  padding: 0.75rem 0 2rem;
+/* The closing line and the way in, in the sky the drawing leaves at its top
+   left — above the wing, left of the rider. From the page's own left edge
+   (the .wrap's content edge; the plate is full width), and no wider than the
+   two lines of the sentence. */
+.plateCta {
+  position: absolute;
+  top: 5.5%;
+  left: max(1.5rem, calc((100% - 72rem) / 2));
+  display: grid;
+  gap: 0.9rem;
+  justify-items: start;
+  max-width: 34rem;
 }
-.footerCta p {
-  margin-right: auto;
+.plateCta p {
+  margin: 0;
   font-family: var(--font-display);
   font-size: clamp(1.5rem, 1.25rem + 1vw, 2rem);
   font-weight: 400;
   line-height: 1.2;
   letter-spacing: -0.02em;
   color: var(--ink);
+}
+.plateMeta {
+  font-size: 0.9375rem;
+  line-height: 1.5;
 }
 .footerLine {
   padding-bottom: 2rem;
@@ -814,6 +852,22 @@
 @media (max-width: 1000px) {
   .toc {
     gap: 1rem;
+  }
+}
+/* Up to here the sky is too narrow for the sentence and the button: both
+   follow the drawing, in the page's own margins, as one row again. */
+@media (max-width: 1199px) {
+  .plateCta {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.25rem;
+    max-width: none;
+    padding: 0.75rem 1.5rem 2rem;
+  }
+  .plateCta p {
+    margin-right: auto;
   }
 }
 /* Below this the three lanes are too narrow for their sentences: the
@@ -873,6 +927,10 @@
   }
   .heroRow {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-areas:
+      "lede"
+      "actions"
+      "account";
     gap: 1.5rem;
   }
   .stage {
@@ -929,6 +987,14 @@
     gap: 0.75rem;
   }
 }
+/* Where the shared .wrap narrows its margins, the row under the drawing
+   follows it, so both keep the page's left edge. */
+@media (max-width: 720px) {
+  .plateCta {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
+}
 @media (max-width: 640px) {
   /* One action per row, full width, its label centered: a thumb reaches
      either one. */
@@ -974,10 +1040,10 @@
     width: auto;
     font-weight: 600;
   }
-  .footerCta p {
+  .plateCta p {
     flex-basis: 100%;
   }
-  .footerCta .primary {
+  .plateCta .primary {
     width: 100%;
   }
 }

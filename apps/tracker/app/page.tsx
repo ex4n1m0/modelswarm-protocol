@@ -7,9 +7,19 @@
 // public/latest.json — the same manifest the app's updater reads — so the
 // page cannot drift from what is published. One owner-ordered exception:
 // the live download and account counters, real counts from /api/v1/stats.
-// The mark (public/mark.png) is the owner's own art, given 2026-12-19: one
-// small rider holding the lines of a whole fleet of great beasts. The page
-// wears the mark's own colors — the `.dz` scope in globals.css.
+// The page wears its colors — the `.dz` scope in globals.css — from the
+// owner's first mark (2026-12-19): one small rider holding the lines of a
+// whole fleet of great beasts.
+// The mark (public/mark.png at 1x, mark-2x, mark-3x; mark-small and its 2x,
+// 3x are the rider for the header) is the owner's own second drawing of it,
+// given 2026-12-22:
+// a rider in a straw hat on a great beast, the flock on the lines above.
+// The first was 1200 pixels wide and pixelated at the page's end. The
+// drawing arrived as a 1536 × 864 picture with a cream paper of its own, a
+// vignette and stains; it was rebuilt flat — the same lines, each pixel
+// resolved as the paper or one of the drawing's own colours — on the page's
+// exact paper (#EAE2D4), at 1x, 2x and 3x. So the plate needs no box, no
+// blend and no crop: its paper is the page's.
 //
 // Redesign, 2026-12-22, on the owner's word that the page still did not
 // please ("go online and do a research for a proper website design"). What
@@ -259,8 +269,16 @@ export default function Home() {
       <header className={styles.header}>
         <div className={"wrap " + styles.bar}>
           <a className={styles.brand} href="#content" aria-label="Deeparzak">
-            {/* The drawing only (object-fit crops the empty paper around it). */}
-            <img src="/mark.png" alt="" width={58} height={20} />
+            {/* The rider in the straw hat, from the owner's drawing: the same
+                crop at 1x, 2x and 3x (mark-small), each an exact average, on
+                the page's paper. */}
+            <img
+              src="/mark-small.png"
+              srcSet="/mark-small.png 1x, /mark-small-2x.png 2x, /mark-small-3x.png 3x"
+              alt=""
+              width={39}
+              height={39}
+            />
             <span>Deeparzak</span>
           </a>
           <SectionNav source={SOURCE} />
@@ -279,6 +297,10 @@ export default function Home() {
             <br className={styles.titleBreak} /> <span className={styles.means}>by AI agent</span>
           </h1>
           <div className={styles.heroRow}>
+            {/* The owner's sentence, then the way in, then — in the same lane
+                as the sentence, under it — why there is an account. Each claim
+                in the note is one the page makes further down, in the same
+                words (the steps, and "Straight answers"). */}
             <p className={styles.lede}>
               Deeparzak puts an agent on every computer you own. Tell it what
               needs doing and the agent on that machine takes over its
@@ -299,6 +321,18 @@ export default function Home() {
                 <a href={SOURCE}>open source</a>
               </p>
               <LiveCounts />
+            </div>
+            <div className={styles.account}>
+              <p className={styles.accountLead}>
+                You need one account — it is what links your computers.
+              </p>
+              <p className={styles.accountBody}>
+                Create it on the app&apos;s first screen and sign in with it on
+                every machine; no codes pass between them. It is safe: the site
+                keeps only a hash of your password, never the word, and your
+                chats, files and the tasks your machines hand each other are
+                sealed end to end — the server cannot read them.
+              </p>
             </div>
           </div>
         </section>
@@ -582,7 +616,10 @@ export default function Home() {
                 What the server sees
               </h3>
               <ul role="list">
-                <li>Your user name and a hash of your password — never the word itself.</li>
+                <li>
+                  Your user name — and your password only to check it, when you
+                  sign in. What is kept is a hash of it, never the word itself.
+                </li>
                 <li>Your machines&apos; names, and when each was last seen.</li>
                 <li>
                   What you ask the agent, on its way to the model: the site
@@ -678,26 +715,32 @@ export default function Home() {
       </div>
 
       {/* The mark, wide: one rider holding the lines of a whole fleet — the
-          page's own last word, and the product's. */}
+          page's own last word, and the product's. On a wide screen the closing
+          line and the way in sit in the sky the drawing leaves at the top
+          left; below 1200px they follow the drawing. */}
       <footer className={styles.footer}>
-        <img
-          className={styles.frieze}
-          src="/mark.png"
-          alt=""
-          width={1200}
-          height={675}
-          loading="lazy"
-        />
-        <div className="wrap">
-          <div className={styles.footerCta}>
+        <div className={styles.plate}>
+          <img
+            className={styles.frieze}
+            src="/mark.png"
+            srcSet="/mark.png 1536w, /mark-2x.png 3072w, /mark-3x.png 4608w"
+            sizes="(min-width: 100rem) 100rem, 100vw"
+            alt=""
+            width={1536}
+            height={760}
+            loading="lazy"
+          />
+          <div className={styles.plateCta}>
             <p>Every machine you look after, from the one you&apos;re at.</p>
             <a className={styles.primary} href={manifest.url}>
               Download for Windows
             </a>
-            <span>
+            <span className={styles.plateMeta}>
               v{manifest.version} · {SIZE_MB} MB
             </span>
           </div>
+        </div>
+        <div className="wrap">
           <p className={styles.footerLine}>
             remote.deepflux.space ·{" "}
             <a href={SOURCE}>the app&apos;s and the site&apos;s source is on GitHub</a>

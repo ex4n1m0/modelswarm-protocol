@@ -5,17 +5,19 @@
 <title>Deeparzak — the share image (1200 × 630)</title>
 <!--
   The picture a link to https://remote.deepflux.space/ shows beside itself
-  (Open Graph / X card). It is the landing's first screen carried into a
-  card: the same paper, ink and brown, the brand, the page's own title in
-  its display face — and the owner's mark (public/mark.png), wide, at the
-  bottom, as the page ends. It is typeset here and rendered to
+  (Open Graph / X card). It is the landing's last screen carried into a card:
+  the owner's mark, wide — the rider on the beast, the flock on the lines,
+  the ground — and, in the sky the drawing leaves at its top left, the
+  brand and the page's own title in its display face. The same paper, ink
+  and brown as the page. It is typeset here and rendered to
   public/og-image.png — nothing is generated or drawn by hand.
 
   To render it again (after a change here, in the mark or in the title):
-  copy this file, public/mark.png and app/fonts/YoungSerif-Regular.woff2
-  into one folder (this page reads both from beside it), open it in a
-  headless Chromium at a 1200 × 630 viewport, scale 1, wait for the font
-  and the images, and take a viewport screenshot over public/og-image.png.
+  copy this file, public/mark.png, public/mark-small-3x.png and
+  app/fonts/YoungSerif-Regular.woff2 into one folder (this page reads them
+  from beside it), open it in a headless Chromium at a 1200 × 630 viewport,
+  scale 1, wait for the font and the images, and take a viewport screenshot
+  over public/og-image.png.
   With Edge or Chrome on the machine it is one command:
     msedge --headless --disable-gpu --hide-scrollbars
           --allow-file-access-from-files --force-device-scale-factor=1
@@ -41,10 +43,10 @@
        captions a feed rounds or lays over it. */
     --w: 1200px;
     --h: 630px;
-    --pad: 44px;
-    /* Two short lines: sized to hold the width the longer title had. */
-    --title: 72px;
-    --lede: 23px;
+    --side: 40px;
+    /* Two short lines: what it is, then how. The first, the longer, ends at
+       x = 600; the lines the rider holds are at x >= 670 where it passes. */
+    --title: 76px;
     --small: 19px;
   }
   html,
@@ -63,20 +65,28 @@
   }
   .card {
     position: relative;
-    box-sizing: border-box;
     width: var(--w);
     height: var(--h);
-    padding: var(--pad);
-    display: flex;
-    flex-direction: column;
   }
-  /* The top row: the wordmark as the page's header wears it — the drawing
-     only (the empty paper around it is cropped), then the name — and the
-     site's address at the other end. */
-  .top {
-    display: flex;
-    align-items: baseline;
-    justify-content: space-between;
+  /* The mark, wide: the whole drawing across the card, its own paper being
+     this one. 554px tall, from 36px down to 590: room over it, room under
+     it for the address. */
+  .frieze {
+    position: absolute;
+    top: 36px;
+    left: var(--side);
+    display: block;
+    width: calc(100% - 2 * var(--side));
+    height: auto;
+  }
+  /* The sky at the drawing's top left: above the wing, left of the rider
+     and of the lines — here x 40 to 600, y 36 to 295. The brand as the
+     page's header wears it: the rider from the drawing, then the name. */
+  .sky {
+    position: absolute;
+    top: 36px;
+    left: var(--side);
+    width: 620px;
   }
   .brand {
     display: flex;
@@ -89,22 +99,13 @@
   }
   .brand img {
     display: block;
-    width: 72px;
-    height: 25px;
-    object-fit: cover;
-    object-position: 50% 46%;
-    filter: brightness(1.02);
-    mix-blend-mode: darken;
-  }
-  .site {
-    font-size: var(--small);
-    font-weight: 600;
-    color: var(--brown-text);
+    width: 44px;
+    height: 44px;
   }
   /* The page's own title: what it is, then — in the mark's other ink —
      how. */
   .title {
-    margin: 26px 0 0;
+    margin: 18px 0 0;
     font-family: var(--display);
     font-size: var(--title);
     font-weight: 400;
@@ -114,44 +115,25 @@
   .means {
     color: var(--brown-text);
   }
-  .lede {
-    margin: 12px 0 0;
-    font-size: var(--lede);
-    line-height: 1.35;
-    color: var(--ink-2);
-  }
-  /* The mark, wide, at the end of the card: the drawing only, across the
-     card's width. The art's own paper gives way to the page (darken keeps
-     the darker of the two; the lift brings its paper level with the
-     page's), so the drawing sits on the paper with no edge. */
-  .frieze {
-    /* No wider than this: the whole drawing, ground bar included, stays
-       inside the card under the taller title, with room under it. */
-    width: min(100%, 880px);
-    margin-top: auto;
-    aspect-ratio: 1060 / 355;
-    overflow: hidden;
-  }
-  .frieze img {
-    display: block;
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    object-position: 50% 42%;
-    filter: brightness(1.02);
-    mix-blend-mode: darken;
+  /* The site's address, under the ground bar at the other end. */
+  .site {
+    position: absolute;
+    right: var(--side);
+    bottom: 14px;
+    font-size: var(--small);
+    font-weight: 600;
+    color: var(--brown-text);
   }
 </style>
 </head>
 <body>
   <div class="card">
-    <div class="top">
-      <div class="brand"><img src="mark.png" alt=""><span>Deeparzak</span></div>
-      <span class="site">remote.deepflux.space · 64-bit Windows</span>
+    <img class="frieze" src="mark.png" alt="">
+    <div class="sky">
+      <div class="brand"><img src="mark-small-3x.png" alt=""><span>Deeparzak</span></div>
+      <h1 class="title">Remote Control<br><span class="means">by AI agent</span></h1>
     </div>
-    <h1 class="title">Remote Control<br><span class="means">by AI agent</span></h1>
-    <p class="lede">You say what needs doing — its agent works the machine, and reports back.</p>
-    <div class="frieze"><img src="mark.png" alt=""></div>
+    <span class="site">remote.deepflux.space · 64-bit Windows</span>
   </div>
 </body>
 </html>

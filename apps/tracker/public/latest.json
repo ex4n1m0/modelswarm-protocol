@@ -1,9 +1,9 @@
 {
   "product": "remote-desktop",
-  "version": "0.17.0",
-  "url": "https://remote.deepflux.space/api/download/Deeparzak-0.17.0-x64-setup.exe",
-  "sha256_hex": "baca802e5eb43c445863105bdb6816e9332ff59a2f13f27f99bc32358eaa8171",
-  "size_bytes": 7330004,
-  "notes": "Deeparzak 0.17.0: the Commander — a second full-page tab beside Arzak, a dual-pane file manager between the computers of your account. One tab per computer: browse, copy and move whole folders both ways — a transfer that stops, by you or a dropped line or a restart, picks up where it left off — new folder, rename, and delete to the Recycle Bin, which asks first and never overwrites without your answer. Files travel computer to computer sealed, so the relay that carries them cannot read them; a Settings switch turns file access from other computers off. A Screenshot button on every machine's page takes that machine's picture and opens it. A machine's agent conversation now fills its pane, like the human chat. It carries everything of 0.16.6: the agent's web search through your account's server; of 0.16.5: a name set in Settings shows everywhere; of 0.16.4: one Settings dialog; of 0.16.3: remote.deepflux.space and the agent Arzak; of 0.16.2: the light theme; and of 0.16.1: 69 tools for the agent and the stop key (Esc pressed three times).",
-  "published_at": "2026-12-21"
+  "version": "0.17.1",
+  "url": "https://remote.deepflux.space/api/download/Deeparzak-0.17.1-x64-setup.exe",
+  "sha256_hex": "c17200e7587b43f754278db7096e6d7a99b2ce2d80b46d037668a0a666a35273",
+  "size_bytes": 7341256,
+  "notes": "Deeparzak 0.17.1: where a drive's Recycle Bin is turned off, the Commander deletes for good — the question says so first, in true words, and the outcome says what Windows did. A transfer that was just cancelled can be removed at once, every time (for an instant it could refuse itself). The update log now notes how each launch began, so a machine where the app does not come back after an update can say where it stopped. It carries everything of 0.17.0: the Commander — a dual-pane file manager between the computers of your account, sealed transfers that resume, the Screenshot button; of 0.16.6: the agent's web search through your account's server; of 0.16.5: a name set in Settings shows everywhere; of 0.16.4: one Settings dialog; of 0.16.3: remote.deepflux.space and the agent Arzak; of 0.16.2: the light theme; and of 0.16.1: 69 tools for the agent and the stop key (Esc pressed three times).",
+  "published_at": "2026-12-22"
 }

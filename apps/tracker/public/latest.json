@@ -1,9 +1,9 @@
 {
   "product": "remote-desktop",
-  "version": "0.17.1",
-  "url": "https://remote.deepflux.space/api/download/Deeparzak-0.17.1-x64-setup.exe",
-  "sha256_hex": "c17200e7587b43f754278db7096e6d7a99b2ce2d80b46d037668a0a666a35273",
-  "size_bytes": 7341256,
-  "notes": "Deeparzak 0.17.1: where a drive's Recycle Bin is turned off, the Commander deletes for good — the question says so first, in true words, and the outcome says what Windows did. A transfer that was just cancelled can be removed at once, every time (for an instant it could refuse itself). The update log now notes how each launch began, so a machine where the app does not come back after an update can say where it stopped. It carries everything of 0.17.0: the Commander — a dual-pane file manager between the computers of your account, sealed transfers that resume, the Screenshot button; of 0.16.6: the agent's web search through your account's server; of 0.16.5: a name set in Settings shows everywhere; of 0.16.4: one Settings dialog; of 0.16.3: remote.deepflux.space and the agent Arzak; of 0.16.2: the light theme; and of 0.16.1: 69 tools for the agent and the stop key (Esc pressed three times).",
+  "version": "0.17.2",
+  "url": "https://remote.deepflux.space/api/download/Deeparzak-0.17.2-x64-setup.exe",
+  "sha256_hex": "6b1bd62820926399d8110f3c818db45648aac656173d47005307d6fae7f832bf",
+  "size_bytes": 7349486,
+  "notes": "Deeparzak 0.17.2: an update order from another computer of your account. On another computer's page, beside Screenshot, an Update button: that computer updates at once, with nobody at it, and its page says how it went — waiting for it to answer, updating, updated, already up to date, or why it did not. Each computer's app version shows under its name. An order can be made again at most once a minute for a computer, and it ends when that computer leaves the account. Computers still on 0.17.1 cannot take an order: update each of them once from its own banner. It carries everything of 0.17.1: where a drive's Recycle Bin is turned off, the Commander deletes for good — the question says so first, in true words; a transfer that was just cancelled can be removed at once; the update log notes how each launch began. Of 0.17.0: the Commander — a dual-pane file manager between the computers of your account, sealed transfers that resume, the Screenshot button; of 0.16.6: the agent's web search through your account's server; of 0.16.5: a name set in Settings shows everywhere; of 0.16.4: one Settings dialog; of 0.16.3: remote.deepflux.space and the agent Arzak; of 0.16.2: the light theme; and of 0.16.1: 69 tools for the agent and the stop key (Esc pressed three times).",
   "published_at": "2026-12-22"
 }

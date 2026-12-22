@@ -42,7 +42,8 @@
     --w: 1200px;
     --h: 630px;
     --pad: 44px;
-    --title: 58px;
+    /* Two short lines: sized to hold the width the longer title had. */
+    --title: 72px;
     --lede: 23px;
     --small: 19px;
   }
@@ -125,8 +126,8 @@
      page's), so the drawing sits on the paper with no edge. */
   .frieze {
     /* No wider than this: the whole drawing, ground bar included, stays
-       inside the card with room under it. */
-    width: min(100%, 940px);
+       inside the card under the taller title, with room under it. */
+    width: min(100%, 880px);
     margin-top: auto;
     aspect-ratio: 1060 / 355;
     overflow: hidden;
@@ -148,7 +149,7 @@
       <div class="brand"><img src="mark.png" alt=""><span>Deeparzak</span></div>
       <span class="site">remote.deepflux.space · 64-bit Windows</span>
     </div>
-    <h1 class="title">Remote computer control,<br><span class="means">by an AI agent.</span></h1>
+    <h1 class="title">Remote Control<br><span class="means">by AI agent</span></h1>
     <p class="lede">You say what needs doing — its agent works the machine, and reports back.</p>
     <div class="frieze"><img src="mark.png" alt=""></div>
   </div>

@@ -116,13 +116,15 @@
 .hero {
   padding: 4rem 0 3.25rem;
 }
-/* What the product is, in one line of the display face: what it is, then —
-   in the mark's other ink — how. The break after the comma is the title's
-   own on a wide screen; a phone balances its own lines. */
+/* What the product is, in the display face: what it is, then — in the
+   mark's other ink — how. Two short lines ("Remote Control" over
+   "by AI agent"), so they are set large, to carry the weight the longer
+   title had. The break between them is the title's own on a wide screen;
+   a phone breaks before the brown phrase and balances its lines. */
 .title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(2.75rem, 1.1rem + 4.9vw, 4.75rem);
+  font-size: clamp(2.75rem, 1rem + 7.25vw, 7.5rem);
   font-weight: 400;
   line-height: 1.04;
   letter-spacing: -0.03em;
@@ -141,7 +143,7 @@
 }
 @media (max-width: 860px) {
   /* Without the wide break, the brown phrase wraps as one piece — never
-     "… control, by / an AI agent.". */
+     "… Remote Control by / AI agent". */
   .means {
     display: inline-block;
   }
@@ -935,6 +937,8 @@
     width: 100%;
     justify-content: center;
   }
+  /* Unchanged: at this size "Remote Control" keeps to one line on every
+     phone 360 wide or wider, and the brown phrase takes the next. */
   .title {
     font-size: 2.5rem;
     text-wrap: balance;

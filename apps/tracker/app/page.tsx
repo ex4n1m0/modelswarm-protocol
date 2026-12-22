@@ -18,11 +18,13 @@
 // does, and a visitor reads about a fifth of the text); the strong product
 // sites SHOW the product in the first screen and keep their sections to a
 // picture and a few short points; and every one of them has a typeface of
-// its own. So: the title now says what this is, in the owner's own words
-// for the concept ("AI Agent remote computer control"); the real window —
-// version 0.17.1, with the Commander — stands in the first screen; the
-// story of one task is told in three crops of the real window; the
-// technical table waits one press away; and the headings wear Young Serif.
+// its own. So: the title says what this is — "Remote Control" over
+// "by AI agent", the owner's own simplification, the day the page went
+// live, of their words for the concept ("AI Agent remote computer
+// control"); the real window — version 0.17.1, with the Commander —
+// stands in the first screen; the story of one task is told in three
+// crops of the real window; the technical table waits one press away;
+// and the headings wear Young Serif.
 // The owner's own sentence about the product is kept word for word.
 //
 // The shots in public/ui are the real 0.17.1 window: its own built bundle
@@ -273,8 +275,8 @@ export default function Home() {
             concept, then their own sentence — and the window right under. */}
         <section className={styles.hero} aria-labelledby="title">
           <h1 className={styles.title} id="title">
-            Remote computer control,
-            <br className={styles.titleBreak} /> <span className={styles.means}>by an AI agent.</span>
+            Remote Control
+            <br className={styles.titleBreak} /> <span className={styles.means}>by AI agent</span>
           </h1>
           <div className={styles.heroRow}>
             <p className={styles.lede}>

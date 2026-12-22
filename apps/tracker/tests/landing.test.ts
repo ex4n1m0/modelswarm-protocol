@@ -52,8 +52,10 @@ describe("Deeparzak landing", () => {
       .filter((expr) => expr.includes("manifest"));
     expect(fromManifest).toEqual(["manifest.url", "manifest.url", "manifest.url"]);
 
+    // Eight: the mark in the header, the window on the ink, the three crops
+    // of one task, the Commander, the dark shot, and the mark at the end.
     const images = page.match(/<img\b[\s\S]*?\/>/g) ?? [];
-    expect(images.length).toBe(6);
+    expect(images.length).toBe(8);
     for (const tag of images) {
       expect(tag).toMatch(/\salt="/);
       const src = / src="(\/[^"]*)"/.exec(tag)?.[1];

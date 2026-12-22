@@ -10,8 +10,8 @@ import styles from "./landing.module.css";
 const SECTIONS: Array<[string, string]> = [
   ["#window", "The window"],
   ["#how", "How it works"],
-  ["#holds", "What the site holds"],
-  ["#facts", "Technical details"],
+  ["#commander", "The Commander"],
+  ["#holds", "Straight answers"],
 ];
 
 export function SectionNav({ source }: { source: string }) {

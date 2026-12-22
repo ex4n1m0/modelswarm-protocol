@@ -2,52 +2,63 @@
 // lived at this root is superseded — the MSP product's own surfaces stay
 // at their URLs (/reference, /api/*), and its census and download sections
 // went with it. Copy contract (the standing rules, kept): honest tense,
-// no engine or model-format names, no payments or credits, no live-status
-// pills; the download's version, size and file are read from
+// no engine or model-format names, no payments or credits, no fake
+// status; the download's version, size and file are read from
 // public/latest.json — the same manifest the app's updater reads — so the
-// page cannot drift from what is published.
+// page cannot drift from what is published. One owner-ordered exception:
+// the live download and account counters, real counts from /api/v1/stats.
 // The mark (public/mark.png) is the owner's own art, given 2026-12-19: one
-// small rider holding the lines of a whole fleet of great beasts — the
-// one he rides and the ones already airborne. The page wears the mark's own
-// colors — the `.dz` scope in globals.css holds that palette.
-// Enriched 2026-12-20 by the owner's direction: live download and account
-// counters (real counts from /api/v1/stats — an exception to "no
-// live-status pills", explicitly ordered), real shots of the window in its
-// light theme, diagrams of the delegation and update flows, and a
-// technical-details table. The shots are the real window; the chat lines
-// and machine names in them are sample data, said so below the shot.
-// Redesigned the same day: the layout lives in landing.module.css. The two
-// diagrams are HTML and CSS — boxes that grow with their words — after the
-// SVG pair let its labels spill outside their boxes. Every sentence the
-// diagrams and the "what the site holds" block make was read off the app's
-// code (agent_dm.rs: the task is a sealed direct message between the two
-// machines' chat nodes, relayed by the account server's chat hub, directly
-// or through its mailbox) and the installed build (not code-signed).
-// Copy, 2026-12-21 (the owner, on a visitor's advice: "make it more clear
-// … that this tool is for remote support … control many computers from one
-// location"): the page now says first what it is FOR — many computers, one
-// place, by agent rather than by a remote screen — and claims only what the
-// agent's own tool list does (ADR-021: it looks at a screen, clicks, drags,
-// types and presses keys, opens and drives apps). There is no remote
-// desktop, and the page says so where a visitor would look for one.
+// small rider holding the lines of a whole fleet of great beasts. The page
+// wears the mark's own colors — the `.dz` scope in globals.css.
+//
+// Redesign, 2026-12-22, on the owner's word that the page still did not
+// please ("go online and do a research for a proper website design"). What
+// the research said, in three lines: the first screen must name what the
+// product is (Nielsen Norman Group: the tagline has to say what the company
+// does, and a visitor reads about a fifth of the text); the strong product
+// sites SHOW the product in the first screen and keep their sections to a
+// picture and a few short points; and every one of them has a typeface of
+// its own. So: the title now says what this is, in the owner's own words
+// for the concept ("AI Agent remote computer control"); the real window —
+// version 0.17.1, with the Commander — stands in the first screen; the
+// story of one task is told in three crops of the real window; the
+// technical table waits one press away; and the headings wear Young Serif.
+// The owner's own sentence about the product is kept word for word.
+//
+// The shots in public/ui are the real 0.17.1 window: its own built bundle
+// (apps/desktop/dist) rendered with sample data behind its bridge, at
+// 2000 × 1333, once at 1x and once at 2x — no pixel of them is drawn by
+// hand. The names, messages, folders and sizes in them are sample data,
+// and the page says so under the first shot.
 
 import { Fragment, type ReactNode } from "react";
 import type { Metadata, Viewport } from "next";
+import localFont from "next/font/local";
 import manifest from "../public/latest.json";
 import { DESCRIPTION, SITE_NAME, SITE_URL, TITLE } from "./site";
 import { LiveCounts } from "./live-counts";
 import { SectionNav } from "./section-nav";
 import styles from "./landing.module.css";
 
+// The headings' face: one Latin subset (27 KB), self-hosted under the SIL
+// Open Font License (app/fonts/OFL-YoungSerif.txt). It names itself in
+// --font-display-src; globals.css resolves that into the headings' stack.
+const display = localFont({
+  src: "./fonts/YoungSerif-Regular.woff2",
+  weight: "400",
+  display: "swap",
+  variable: "--font-display-src",
+  adjustFontFallback: "Times New Roman",
+});
+
 // A phone's browser bar takes the paper too.
 export const viewport: Viewport = { themeColor: "#EAE2D4" };
 
-// 2026-12-20: the picture a link to this page shows beside itself — the
-// landing's hero as a 1200 × 630 card (typeset in
-// scripts/og-image/og-image.html, rendered to public/og-image.png). A page's
-// `openGraph` replaces the root layout's in Next 15 rather than merging into
-// it, so the address, the name and the sentence are said again — from the
-// one module the layout reads too (app/site.ts).
+// The picture a link to this page shows beside itself — the landing's hero
+// as a 1200 × 630 card (typeset in scripts/og-image/og-image.html, rendered
+// to public/og-image.png). A page's `openGraph` replaces the root layout's
+// in Next 15 rather than merging into it, so the address, the name and the
+// sentence are said again — from the one module the layout reads too.
 const SHARE_IMAGE = "/og-image.png";
 const shareImage = { url: SHARE_IMAGE, width: 1200, height: 630 };
 export const metadata: Metadata = {
@@ -69,15 +80,15 @@ export const metadata: Metadata = {
 
 const SOURCE = "https://github.com/ex4n1m0/remote.deepflux.space";
 // Decimal megabytes, so the figure on the page agrees with the byte count
-// in the table below it (7,034,842 bytes).
+// in the table below it.
 const SIZE_MB = (manifest.size_bytes / 1_000_000).toFixed(1);
 const INSTALLER = manifest.url.slice(manifest.url.lastIndexOf("/") + 1);
-// The version the four shots in public/ui were captured on. They show it in
-// their own title bar, so the caption must not follow a later manifest:
-// re-capture the shots and move this when the window changes.
-const SHOTS_VERSION = "0.16.4";
+// The version the shots in public/ui were rendered on. Each shows it in its
+// own title bar, so this must not follow a later manifest: re-render the
+// shots and move it when the window changes.
+const SHOTS_VERSION = "0.17.1";
 
-// One arrow, both diagrams; the lane links that return mirror it.
+// One arrow: the lanes below, and the line between the three moments.
 function Arrow() {
   return (
     <svg
@@ -200,18 +211,11 @@ function LaneLink({ dir }: { dir: Dir | null }) {
   );
 }
 
-const STAGES: Array<[string, ReactNode]> = [
-  ["Reads the manifest.", <><code>latest.json</code> names the version, the size and the SHA-256 of the installer.</>],
-  ["Downloads the installer.", "From this site, in resumable parts — counted once, like a click on this page."],
-  ["Checks it.", "Exact size and SHA-256. Anything else is deleted, and nothing is installed."],
-  ["Stages it.", "Kept until you say so, and checked again at install."],
-  ["Your press installs it.", "Restart & update: the installer runs, and the app reopens on the new version."],
-];
-
+// The three panes of the first shot, named under it.
 const ANATOMY: Array<[string, string]> = [
-  ["Machine list", "Every machine of the account, by name and on or off — whether this window's agent may hand it a task."],
-  ["Only Humans Chat", "One room for the account, people only. End-to-end encrypted between its machines: the server relays it and cannot read it. Clear empties what this window shows."],
-  ["Arzak", "The agent you talk to. It acts on this machine, or hands a task to another — and shows what it did and what came back."],
+  ["Machine list", "Every machine of your account, by name and on or off. A switch says whether this window's agent may hand that machine a task."],
+  ["Only Humans Chat", "One room for the people of the account, end-to-end encrypted between its machines. Agents stay out."],
+  ["Arzak", "The agent you talk to. It works this computer, or hands a task to another — and shows what it did and what came back."],
 ];
 
 // Facts about the app itself. The manifest carries none of them, so they
@@ -233,6 +237,10 @@ const SPECS: Array<[string, ReactNode]> = [
     "another machine",
     "No screen is streamed to you. Its own agent takes the instruction — sealed, through the account server — works that computer with the same tools, and sends the answer back the same way.",
   ],
+  [
+    "the commander",
+    "A second tab beside Arzak — one per computer: browse, copy and move whole folders both ways. A transfer that stops picks up where it left off; delete goes to the Recycle Bin and asks first. Files travel sealed, a Settings switch turns file access from other computers off, and a Screenshot button takes that machine's picture.",
+  ],
   ["the stop key", "Press Escape three times to stop the agent mid-task."],
   ["the model", "One model behind the site — you never paste an API key, and each account has a daily cap."],
   ["the machines", "A rail box is a name and an on/off switch. A switch is this window's agent's scope only — it binds no other machine."],
@@ -243,7 +251,7 @@ const SPECS: Array<[string, ReactNode]> = [
 
 export default function Home() {
   return (
-    <main className={"dz " + styles.page}>
+    <main className={"dz " + display.variable + " " + styles.page}>
       <a className="skip" href="#content">Skip to content</a>
 
       <header className={styles.header}>
@@ -261,186 +269,354 @@ export default function Home() {
       </header>
 
       <div className="wrap" id="content" tabIndex={-1}>
+        {/* The first screen: what it is, in the owner's words for the
+            concept, then their own sentence — and the window right under. */}
         <section className={styles.hero} aria-labelledby="title">
-          <div>
-            <p className={styles.kicker}>Remote support for all your computers</p>
-            <h1 className={styles.title} id="title">
-              One place.<br />Every machine.<br />Ask — it acts.
-            </h1>
+          <h1 className={styles.title} id="title">
+            Remote computer control,
+            <br className={styles.titleBreak} /> <span className={styles.means}>by an AI agent.</span>
+          </h1>
+          <div className={styles.heroRow}>
             <p className={styles.lede}>
               Deeparzak puts an agent on every computer you own. Tell it what
               needs doing and the agent on that machine takes over its
               keyboard, mouse and apps, does the work, and reports back — from
               any of them, starting with the one you&apos;re sitting at.
             </p>
-            <div className={styles.cta}>
-              <a className={styles.primary} href={manifest.url}>
-                Download for Windows
-              </a>
-              <a className={styles.secondary} href="#how">
-                See how it works
-              </a>
-            </div>
-            <p className={styles.meta}>
-              Version {manifest.version} · {SIZE_MB} MB · 64-bit Windows installer
-            </p>
-            <LiveCounts />
-          </div>
-          <div className={styles.heroArt}>
-            <img
-              src="/mark.png"
-              alt="Deeparzak — a small rider holding the lines of a whole fleet of great beasts, from the one he rides to the ones already airborne"
-              width={391}
-              height={220}
-            />
-          </div>
-        </section>
-
-        <section id="window" className={styles.section} aria-labelledby="window-heading">
-          <h2 id="window-heading" className={styles.heading}>The window</h2>
-          <p className={styles.intro}>
-            A rail of this account&apos;s machines, the people&apos;s chat, and the
-            agent you talk to — in one window. The divider between the last
-            two is yours to drag.
-          </p>
-
-          <figure className={styles.anatomy}>
-            <div className={styles.cols + " " + styles.tags}>
-              {ANATOMY.map(([name], i) => (
-                <span className={styles.tag} key={name}>
-                  <span className={styles.num}>{i + 1}</span>
-                  {name}
-                </span>
-              ))}
-            </div>
-            <img
-              className={styles.shot}
-              src="/ui/window.png"
-              alt="The Deeparzak window in its light theme: the machine list on the left with Studio PC and Office laptop, the Only Humans Chat pane in the middle with four sample messages, and the Arzak pane on the right with a sample request, the tool it used, and the answer"
-              width={1200}
-              height={800}
-            />
-            <figcaption className={styles.cols + " " + styles.notes}>
-              {ANATOMY.map(([, text]) => (
-                <span className={styles.note} key={text}>
-                  {text}
-                </span>
-              ))}
-            </figcaption>
-          </figure>
-          <p className={styles.fine}>
-            The shots on this page are the real window, version {SHOTS_VERSION},
-            in its two themes. The chat lines and machine names in them are
-            sample data.
-          </p>
-
-          <div className={styles.split}>
-            <div>
-              <h3 className={styles.sub + " " + styles.splitTitle}>
-                Another machine,
-                <br />
-                worked from here.
-              </h3>
-              <p className={styles.splitText}>
-                Pick a machine from the rail and say what needs doing there —
-                an install, a setting, a click through an app. Its agent does
-                it, only where its switch is on, and the answer lands in the
-                same pane. That switch binds only this window&apos;s agent — no
-                other machine — and off is the default.
+            <div className={styles.actions}>
+              <div className={styles.cta}>
+                <a className={styles.primary} href={manifest.url}>
+                  Download for Windows
+                </a>
+                <a className={styles.secondary} href="#how">
+                  See how it works
+                </a>
+              </div>
+              <p className={styles.meta}>
+                Version {manifest.version} · {SIZE_MB} MB · 64-bit Windows ·{"\u00A0"}
+                <a href={SOURCE}>open source</a>
               </p>
+              <LiveCounts />
             </div>
-            <figure className={styles.figure}>
-              <img
-                className={styles.frame}
-                src="/ui/delegate.png"
-                alt="A machine picked from the rail: its name and online status, and a card for that machine's agent holding the task sent to it and the answer that came back"
-                width={1156}
-                height={486}
-                loading="lazy"
-              />
-            </figure>
           </div>
+        </section>
+      </div>
 
-          <h3 className={styles.sub}>Two looks, one menu.</h3>
-          <p className={styles.intro}>
-            The Config menu holds Settings and the two themes — nothing else.
-            The light one wears this site&apos;s own palette; the dark one is a
-            click away.
-          </p>
+      {/* The window itself, on the ink: cream on the page's own cream would
+          sink, and this is the one thing the first screen must show. */}
+      <section id="window" className={styles.stage} aria-labelledby="window-heading">
+        <div className="wrap">
+          <div className={styles.stageHead}>
+            <h2 id="window-heading" className={styles.stageTitle}>
+              The window
+            </h2>
+            <p className={styles.stageMeta}>
+              The real window, version {SHOTS_VERSION}. The names and messages
+              in it are sample data.
+            </p>
+          </div>
+          {/* The top of the window: its menu, its tabs and the three panes
+              with what is in them. The lower half is empty pane space. */}
+          <img
+            className={styles.stageShot}
+            src="/ui/window-top.png"
+            srcSet="/ui/window-top.png 1x, /ui/window-top-2x.png 2x"
+            alt="The top of the Deeparzak window: a list of machines on the left, each with an on switch; the Only Humans Chat in the middle with four messages; and the Arzak pane on the right with a request, the message it sent, and the answer"
+            width={2000}
+            height={650}
+          />
+          <ol className={styles.notes} role="list">
+            {ANATOMY.map(([name, text], i) => (
+              <li className={styles.note} key={name}>
+                <span className={styles.noteNo} aria-hidden="true">
+                  {i + 1}
+                </span>
+                <b>{name}</b> — {text}
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      <div className="wrap">
+        {/* The whole product in one task, told in three crops of the shot
+            above: the request, its arrival at the other machine, the
+            answer. A visitor reads the three lines; the pictures are the
+            evidence. */}
+        <section id="how" className={styles.section} aria-labelledby="how-heading">
+          <header className={styles.head}>
+            <h2 id="how-heading" className={styles.heading}>
+              Ask here. It acts there.
+            </h2>
+            <p className={styles.intro}>
+              One task, from the computer you are at to another — and back.
+            </p>
+          </header>
+
+          <ol className={styles.story} role="list">
+            <li className={styles.moment}>
+              <span className={styles.momentFrame}>
+                <img
+                  className={styles.momentShot}
+                  src="/ui/ask.png"
+                  srcSet="/ui/ask.png 2x"
+                  alt="The Arzak pane with the request typed: ask the office laptop to zip last week's render logs — and, under it, the line: sends a message"
+                  width={361}
+                  height={160}
+                />
+              </span>
+              <span className={styles.momentNo}>1</span>
+              <h3>You ask.</h3>
+              <p>
+                Tell Arzak, the agent on this computer, what needs doing — and
+                on which machine.
+              </p>
+            </li>
+            <li className={styles.rein} aria-hidden="true">
+              <Arrow />
+            </li>
+            <li className={styles.moment}>
+              <span className={styles.momentFrame}>
+                <img
+                  className={styles.momentShot}
+                  src="/ui/handover.png"
+                  srcSet="/ui/handover.png 2x"
+                  alt="The office laptop's page: a message from you to its agent — collect last week's render logs from D:\renders and zip them"
+                  width={584}
+                  height={246}
+                />
+              </span>
+              <span className={styles.momentNo}>2</span>
+              <h3>Its agent takes it.</h3>
+              <p>
+                Sealed, through the account server — and only while that
+                machine&apos;s switch is on.
+              </p>
+            </li>
+            <li className={styles.rein} aria-hidden="true">
+              <Arrow />
+            </li>
+            <li className={styles.moment}>
+              <span className={styles.momentFrame}>
+                <img
+                  className={styles.momentShot}
+                  src="/ui/answer.png"
+                  srcSet="/ui/answer.png 2x"
+                  alt="The same Arzak pane with the answer: handed to the office laptop, whose agent zipped 14 logs to a file"
+                  width={361}
+                  height={126}
+                />
+              </span>
+              <span className={styles.momentNo}>3</span>
+              <h3>You read what it did.</h3>
+              <p>
+                That agent works its own computer — its apps, its keyboard and
+                mouse — and the answer lands back in the same pane.
+              </p>
+            </li>
+          </ol>
+
+          <dl className={styles.aside}>
+            <div>
+              <dt>Not a remote desktop.</dt>
+              <dd>
+                You watch no screen and move no mouse there. The other
+                machine&apos;s agent does the clicking and typing, and you read
+                what it did.
+              </dd>
+            </div>
+            <div>
+              <dt>Yours to stop.</dt>
+              <dd>
+                Press <kbd className={styles.key}>Esc</kbd> three times and the
+                agent stops, mid-task. And a machine takes a task only while
+                its switch is on — off is the default.
+              </dd>
+            </div>
+          </dl>
+        </section>
+
+        <section id="commander" className={styles.section} aria-labelledby="commander-heading">
+          <header className={styles.head}>
+            <h2 id="commander-heading" className={styles.heading}>
+              The Commander.
+            </h2>
+            <p className={styles.intro}>
+              Your files, between your computers. One tab per machine: browse
+              two of them side by side, and copy or move whole folders either
+              way.
+            </p>
+          </header>
+          <img
+            className={styles.figure}
+            src="/ui/commander.png"
+            srcSet="/ui/commander.png 1x, /ui/commander-2x.png 2x"
+            alt="The Commander with two folders open side by side — Studio PC on the left, Office laptop on the right — and, under them, a copy of a zip file from the laptop to this computer at 64 percent"
+            width={2000}
+            height={1333}
+            loading="lazy"
+          />
+          <ul className={styles.points} role="list">
+            <li>
+              <b>Either way, whole folders.</b> Copy or move between any two
+              computers of your account.
+            </li>
+            <li>
+              <b>It picks up where it stopped.</b> By you, a dropped line or a
+              restart — a transfer resumes, it does not start over.
+            </li>
+            <li>
+              <b>Delete asks first.</b> It goes to the Recycle Bin, and never
+              overwrites without your answer.
+            </li>
+            <li>
+              <b>Sealed, computer to computer.</b> The relay that carries your
+              files cannot read them. A Settings switch turns file access from
+              other computers off.
+            </li>
+          </ul>
+        </section>
+
+        <section className={styles.section} aria-labelledby="looks-heading">
           <div className={styles.looks}>
-            <figure className={styles.look}>
-              <img
-                className={styles.frame}
-                src="/ui/light.png"
-                alt="The Arzak pane in the light theme: the request, the tool it used, and the answer"
-                width={682}
-                height={456}
-                loading="lazy"
-              />
-              <figcaption>
-                <b>Light theme</b> — the paper and the two inks of this site.
-              </figcaption>
-            </figure>
-            <figure className={styles.look}>
-              <img
-                className={styles.frame}
-                src="/ui/dark.png"
-                alt="The same Arzak pane in the dark theme"
-                width={682}
-                height={456}
-                loading="lazy"
-              />
-              <figcaption>
-                <b>Dark theme</b> — the same pane, one click away.
-              </figcaption>
-            </figure>
+            <header className={styles.head}>
+              <h2 id="looks-heading" className={styles.heading}>
+                Light or dark.
+              </h2>
+              <p className={styles.intro}>
+                The Config menu holds Settings and the two themes — nothing
+                else. The light one wears this site&apos;s palette; the dark one
+                is a click away.
+              </p>
+            </header>
+            <img
+              className={styles.figure}
+              src="/ui/dark.png"
+              srcSet="/ui/dark.png 1x, /ui/dark-2x.png 2x"
+              alt="The same window in its dark theme: the three panes in navy, with the same messages"
+              width={2000}
+              height={1333}
+              loading="lazy"
+            />
           </div>
         </section>
 
-        <section id="how" className={styles.section} aria-labelledby="how-heading">
-          <h2 id="how-heading" className={styles.heading}>How it works</h2>
-          <p className={styles.intro}>
-            Hover a step — or tap it — to see its details.
-          </p>
+        <section id="setup" className={styles.section} aria-labelledby="setup-heading">
+          <header className={styles.head}>
+            <h2 id="setup-heading" className={styles.heading}>
+              Three steps. No pairing codes.
+            </h2>
+            <p className={styles.intro}>
+              Nothing to configure and no key to paste: one installer, one
+              account.
+            </p>
+          </header>
           <ol className={styles.steps} role="list">
-            <li className={styles.step} tabIndex={0}>
+            <li className={styles.step}>
               <span className={styles.stepNo}>01</span>
               <h3>Install on each machine</h3>
               <p>
                 Download it from this page and run it on every machine you
-                want in the fleet. Each install checks this site for updates
-                on its own.
+                want in. Each install checks this site for updates on its own.
               </p>
             </li>
-            <li className={styles.step} tabIndex={0}>
+            <li className={styles.step}>
               <span className={styles.stepNo}>02</span>
               <h3>Sign in once per machine</h3>
               <p>
-                Create your account on the app&apos;s first screen. Every
-                machine that signs in with it appears in your list — no
-                pairing codes, no room words.
+                Create your account on the app&apos;s first screen. Every machine
+                that signs in with it appears in your list — no room words.
               </p>
             </li>
-            <li className={styles.step} tabIndex={0}>
+            <li className={styles.step}>
               <span className={styles.stepNo}>03</span>
-              <h3>Ask here — it acts there</h3>
+              <h3>Ask</h3>
               <p>
-                Type what you need done, and where. The agent where you are
-                can hand the job to the other machine&apos;s agent, which works
-                that computer — its apps, its keyboard and mouse, its settings
-                — when you&apos;ve turned that machine&apos;s <b>Agent
-                Listens</b> switch on: off by default, yours to flip.
+                Type what you need done, and where. For a task to reach another
+                machine, turn on that machine&apos;s switch in the list — off by
+                default, yours to flip.
               </p>
             </li>
           </ol>
+        </section>
+
+        <section id="holds" className={styles.section} aria-labelledby="holds-heading">
+          <header className={styles.head}>
+            <h2 id="holds-heading" className={styles.heading}>
+              Straight answers.
+            </h2>
+            <p className={styles.intro}>
+              The site is three things — the account server, the model&apos;s
+              door, and the download. Here is what it holds about you, what it
+              never can, and where the limits are.
+            </p>
+          </header>
+          <ul className={styles.trust} role="list">
+            <li className={styles.trustItem}>
+              <h3>
+                <IconCheck />
+                Runs on your machine
+              </h3>
+              <ul role="list">
+                <li>
+                  The agent&apos;s sixty-nine tools act on the machine it was asked
+                  on: its screen, keyboard and mouse, its files, programs,
+                  windows and settings.
+                </li>
+                <li>
+                  The people&apos;s chat is end-to-end encrypted between the
+                  machines of the account — and so is every task one machine
+                  hands another, and every file the Commander moves.
+                </li>
+                <li>
+                  A machine takes a task only while the switch for it is on —
+                  and off is the default.
+                </li>
+              </ul>
+            </li>
+            <li className={styles.trustItem}>
+              <h3>
+                <IconEye />
+                What the server sees
+              </h3>
+              <ul role="list">
+                <li>Your user name and a hash of your password — never the word itself.</li>
+                <li>Your machines&apos; names, and when each was last seen.</li>
+                <li>
+                  What you ask the agent, on its way to the model: the site
+                  calls the model with its own key, so you never paste one.
+                </li>
+              </ul>
+            </li>
+            <li className={styles.trustItem}>
+              <h3>
+                <IconWarn />
+                Honest limits
+              </h3>
+              <ul role="list">
+                <li>
+                  Not a remote desktop: you watch no screen and move no mouse
+                  there. You read what the other machine&apos;s agent did.
+                </li>
+                <li>64-bit Windows only.</li>
+                <li>The installer is not code-signed yet: Windows warns on the first run.</li>
+                <li>
+                  The password is the only key to the fleet. Whoever has it can
+                  run an agent on every machine of the account.
+                </li>
+                <li>An agent with administrator rights can change anything on that computer.</li>
+                <li>Each account has a daily cap of agent use.</li>
+              </ul>
+            </li>
+          </ul>
 
           <div className={styles.block}>
             <h3 className={styles.sub}>How a task moves</h3>
             <p className={styles.intro}>
               This is how one place reaches the rest. You prompt the agent on
-              the machine you are at. It can hand a task to another
-              machine&apos;s agent — only where that machine&apos;s person
-              allows it — and the answer comes back to your window.
+              the machine you are at. It hands a task to another
+              machine&apos;s agent — only where that machine&apos;s person allows
+              it — and the answer comes back to your window.
             </p>
             <div className={styles.lanes}>
               <span />
@@ -470,119 +646,47 @@ export default function Home() {
             </ol>
           </div>
 
-          <div className={styles.block}>
-            <h3 className={styles.sub}>The update, verified</h3>
-            <p className={styles.intro}>
-              Every install checks this site on its own. One manifest names the
-              version, the size and the SHA-256 of the installer — the same
-              manifest this page&apos;s button reads — and only your press
-              installs it.
-            </p>
-            <ol className={styles.pipe} role="list">
-              {STAGES.map(([title, text], i) => (
-                <li key={title}>
-                  {i < STAGES.length - 1 && (
-                    <span className={styles.pipeArrow} aria-hidden="true">
-                      <Arrow />
-                    </span>
-                  )}
-                  <span className={styles.pipeNo}>0{i + 1}</span>
-                  <b>{title}</b>
-                  {text}
-                </li>
-              ))}
-            </ol>
-          </div>
-        </section>
-
-        <section id="holds" className={styles.section} aria-labelledby="holds-heading">
-          <h2 id="holds-heading" className={styles.heading}>What the site holds</h2>
-          <p className={styles.intro}>
-            The site is three things: the account server, the model&apos;s door,
-            and the download. Here is what it holds about you — and what it
-            never can.
-          </p>
-          <ul className={styles.trust} role="list">
-            <li className={styles.trustItem}>
-              <h3>
-                <IconCheck />
-                Runs on your machine
-              </h3>
-              <ul role="list">
-                <li>
-                  The agent&apos;s sixty-nine tools act on the machine it was asked
-                  on: its screen, keyboard and mouse, its files, programs,
-                  windows and settings.
-                </li>
-                <li>
-                  The people&apos;s chat is end-to-end encrypted between the
-                  machines of the account — and so is every task one machine
-                  hands another.
-                </li>
-                <li>
-                  A machine takes a task only while its own person allows it,
-                  and while the sending window&apos;s switch for it is on.
-                </li>
-              </ul>
-            </li>
-            <li className={styles.trustItem}>
-              <h3>
-                <IconEye />
-                What the server sees
-              </h3>
-              <ul role="list">
-                <li>Your user name and a hash of your password — never the word itself.</li>
-                <li>Your machines&apos; names, and when each was last seen.</li>
-                <li>
-                  What you ask the agent, on its way to the model: the site
-                  calls the model with its own key, so you never paste one.
-                </li>
-              </ul>
-            </li>
-            <li className={styles.trustItem}>
-              <h3>
-                <IconWarn />
-                Honest limits
-              </h3>
-              <ul role="list">
-                <li>
-                  Not a remote desktop: you watch no screen and move no mouse
-                  there. The other machine&apos;s agent does the clicking and
-                  typing, and you read what it did.
-                </li>
-                <li>The installer is not code-signed yet: Windows warns on the first run.</li>
-                <li>
-                  The password is the only key to the fleet. Whoever has it can
-                  run an agent on every machine of the account.
-                </li>
-                <li>An agent with administrator rights can change anything on that computer.</li>
-                <li>Each account has a daily cap of agent use.</li>
-              </ul>
-            </li>
-          </ul>
-        </section>
-
-        <section id="facts" className={styles.section} aria-labelledby="facts-heading">
-          <h2 id="facts-heading" className={styles.heading}>Technical details</h2>
-          <table className={styles.spec}>
-            <thead>
-              <tr>
-                <th scope="col">Part</th>
-                <th scope="col">What it is</th>
-              </tr>
-            </thead>
-            <tbody>
-              {SPECS.map(([part, text]) => (
-                <tr key={part}>
-                  <td>{part}</td>
-                  <td>{text}</td>
+          {/* The depth, one press away: what a visitor deciding does not
+              need on the first read, and a visitor checking does. */}
+          <details className={styles.details}>
+            <summary className={styles.summary}>
+              Technical details
+              <span className={styles.summaryHint}>
+                the installer&apos;s hash, the agent&apos;s tools, the stop key
+              </span>
+            </summary>
+            <table className={styles.spec}>
+              <thead>
+                <tr>
+                  <th scope="col">Part</th>
+                  <th scope="col">What it is</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {SPECS.map(([part, text]) => (
+                  <tr key={part}>
+                    <td>{part}</td>
+                    <td>{text}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </details>
         </section>
+      </div>
 
-        <footer className={styles.footer}>
+      {/* The mark, wide: one rider holding the lines of a whole fleet — the
+          page's own last word, and the product's. */}
+      <footer className={styles.footer}>
+        <img
+          className={styles.frieze}
+          src="/mark.png"
+          alt=""
+          width={1200}
+          height={675}
+          loading="lazy"
+        />
+        <div className="wrap">
           <div className={styles.footerCta}>
             <p>Every machine you look after, from the one you&apos;re at.</p>
             <a className={styles.primary} href={manifest.url}>
@@ -596,8 +700,8 @@ export default function Home() {
             remote.deepflux.space ·{" "}
             <a href={SOURCE}>the app&apos;s and the site&apos;s source is on GitHub</a>
           </p>
-        </footer>
-      </div>
+        </div>
+      </footer>
     </main>
   );
 }

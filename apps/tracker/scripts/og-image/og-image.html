@@ -5,37 +5,46 @@
 <title>Deeparzak — the share image (1200 × 630)</title>
 <!--
   The picture a link to https://remote.deepflux.space/ shows beside itself
-  (Open Graph / X card). It is the landing's hero carried into a card: the
-  same paper, ink and brown, the owner's mark (public/mark.png), and the
-  page's own three-line title. It is typeset here and rendered to
+  (Open Graph / X card). It is the landing's first screen carried into a
+  card: the same paper, ink and brown, the brand, the page's own title in
+  its display face — and the owner's mark (public/mark.png), wide, at the
+  bottom, as the page ends. It is typeset here and rendered to
   public/og-image.png — nothing is generated or drawn by hand.
 
-  To render it again (after a change here or in the mark): copy this file and
-  public/mark.png into one folder (the page reads the mark from beside it),
-  open it in a headless Chromium at a 1200 × 630 viewport, scale 1, wait for
-  the images, and take a viewport screenshot over public/og-image.png. With
-  Playwright installed somewhere it is one call:
-    node og-shot.mjs og-image.html og-image.png 1200 630 --asset mark.png
-  (og-shot.mjs: goto file://, wait for fonts and images, screenshot the
-  viewport.)
+  To render it again (after a change here, in the mark or in the title):
+  copy this file, public/mark.png and app/fonts/YoungSerif-Regular.woff2
+  into one folder (this page reads both from beside it), open it in a
+  headless Chromium at a 1200 × 630 viewport, scale 1, wait for the font
+  and the images, and take a viewport screenshot over public/og-image.png.
+  With Edge or Chrome on the machine it is one command:
+    msedge --headless --disable-gpu --hide-scrollbars
+          --allow-file-access-from-files --force-device-scale-factor=1
+          --window-size=1200,630 --virtual-time-budget=6000
+          --screenshot=og-image.png file:///<folder>/og-image.html
 -->
 <style>
+  @font-face {
+    /* The page's display face: the same file the site serves. */
+    font-family: "Young Serif";
+    src: url("YoungSerif-Regular.woff2") format("woff2");
+    font-weight: 400;
+    font-display: block;
+  }
   :root {
     --paper: #EAE2D4;
     --ink: #1A292E;
     --ink-2: #46535A;
     --brown-text: #834D0F;
+    --display: "Young Serif", Georgia, "Times New Roman", serif;
     --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
     /* The card: 1200 × 630, with room at every edge for the corners and
        captions a feed rounds or lays over it. */
     --w: 1200px;
     --h: 630px;
-    --pad: 72px;
-    --col: 620px;
-    --title: 84px;
-    --lede: 27px;
-    --small: 22px;
-    --art: 400px;
+    --pad: 44px;
+    --title: 58px;
+    --lede: 23px;
+    --small: 19px;
   }
   html,
   body {
@@ -57,82 +66,77 @@
     width: var(--w);
     height: var(--h);
     padding: var(--pad);
-    display: grid;
-    grid-template-columns: var(--col) 1fr;
-    column-gap: 24px;
-    align-items: start;
+    display: flex;
+    flex-direction: column;
   }
-  /* The wordmark, as the page's header wears it: the drawing only (the
-     empty paper around it is cropped), then the name. */
+  /* The top row: the wordmark as the page's header wears it — the drawing
+     only (the empty paper around it is cropped), then the name — and the
+     site's address at the other end. */
+  .top {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+  }
   .brand {
     display: flex;
     align-items: center;
-    gap: 13px;
-    font-size: 31px;
-    font-weight: 600;
-    letter-spacing: -0.01em;
+    gap: 12px;
+    font-family: var(--display);
+    font-size: 30px;
+    letter-spacing: -0.015em;
     white-space: nowrap;
   }
   .brand img {
     display: block;
-    width: 90px;
-    height: 31px;
+    width: 72px;
+    height: 25px;
     object-fit: cover;
     object-position: 50% 46%;
     filter: brightness(1.02);
     mix-blend-mode: darken;
   }
-  /* The page's category line, as its hero wears it above the title. */
-  .kicker {
-    margin: 14px 0 0;
-    font-size: 20px;
+  .site {
+    font-size: var(--small);
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    white-space: nowrap;
     color: var(--brown-text);
   }
+  /* The page's own title: what it is, then — in the mark's other ink —
+     how. */
   .title {
-    margin: 10px 0 0;
+    margin: 26px 0 0;
+    font-family: var(--display);
     font-size: var(--title);
-    font-weight: 600;
-    line-height: 1.06;
-    letter-spacing: -0.025em;
+    font-weight: 400;
+    line-height: 1.04;
+    letter-spacing: -0.03em;
+  }
+  .means {
+    color: var(--brown-text);
   }
   .lede {
-    margin: 20px 0 0;
+    margin: 12px 0 0;
     font-size: var(--lede);
-    line-height: 1.4;
+    line-height: 1.35;
     color: var(--ink-2);
   }
-  .foot {
-    position: absolute;
-    left: var(--pad);
-    bottom: 46px;
-    display: flex;
-    align-items: baseline;
-    gap: 14px;
-    font-size: var(--small);
-    white-space: nowrap;
+  /* The mark, wide, at the end of the card: the drawing only, across the
+     card's width. The art's own paper gives way to the page (darken keeps
+     the darker of the two; the lift brings its paper level with the
+     page's), so the drawing sits on the paper with no edge. */
+  .frieze {
+    /* No wider than this: the whole drawing, ground bar included, stays
+       inside the card with room under it. */
+    width: min(100%, 940px);
+    margin-top: auto;
+    aspect-ratio: 1060 / 355;
+    overflow: hidden;
   }
-  .foot .site {
-    color: var(--brown-text);
-    font-weight: 600;
-  }
-  .foot .for {
-    color: var(--ink-2);
-  }
-  /* The mark, as the hero wears it: its own paper gives way to the page
-     (darken keeps the darker of the two; the lift brings its paper level
-     with the page's), so the drawing sits on the paper with no edge. */
-  .art {
-    align-self: center;
-    justify-self: end;
-  }
-  .art img {
+  .frieze img {
     display: block;
-    width: var(--art);
-    height: auto;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 50% 42%;
     filter: brightness(1.02);
     mix-blend-mode: darken;
   }
@@ -140,14 +144,13 @@
 </head>
 <body>
   <div class="card">
-    <div>
+    <div class="top">
       <div class="brand"><img src="mark.png" alt=""><span>Deeparzak</span></div>
-      <p class="kicker">Remote support for all your computers</p>
-      <h1 class="title">One place.<br>Every machine.<br>Ask — it acts.</h1>
-      <p class="lede">You say what needs doing —<br>its agent works the machine.</p>
+      <span class="site">remote.deepflux.space · 64-bit Windows</span>
     </div>
-    <div class="art"><img src="mark.png" alt=""></div>
+    <h1 class="title">Remote computer control,<br><span class="means">by an AI agent.</span></h1>
+    <p class="lede">You say what needs doing — its agent works the machine, and reports back.</p>
+    <div class="frieze"><img src="mark.png" alt=""></div>
   </div>
-  <div class="foot"><span class="site">remote.deepflux.space</span><span class="for">64-bit Windows</span></div>
 </body>
 </html>

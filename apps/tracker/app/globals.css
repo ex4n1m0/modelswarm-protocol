@@ -155,6 +155,12 @@ a.dl .fmt { color: var(--text-3); font-family: var(--mono); font-size: 0.72rem; 
   --surface: var(--paper);
   --surface-2: var(--tint);
   --sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  /* The headings' face (redesign, 2026-12-22): Young Serif, self-hosted
+     by app/page.tsx through next/font, which names it in
+     --font-display-src on the page's root; without it (scripting off,
+     the font not yet in) the headings fall back to Georgia. The body
+     stays in the system sans the app itself wears. */
+  --font-display: var(--font-display-src, "Young Serif"), Georgia, "Times New Roman", serif;
   min-height: 100vh;
   background: var(--bg);
   color: var(--text);

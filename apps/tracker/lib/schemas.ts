@@ -19,6 +19,11 @@ const ProfileId = z.string().regex(/^msp1:[0-9a-f]{64}$/, "msp1:<64 hex>");
  *  validate path params against the SAME pattern without a body schema. */
 export const BASE58_ID_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{8,64}$/;
 const Base58Id = z.string().regex(BASE58_ID_PATTERN, "base58 id");
+/** An app version as the apps name theirs: two to four numbers ("0.17.1").
+ *  The version a heartbeat names, and the one an update order shows
+ *  (migration 0017) — matched, never parsed. Defined up here: the machine
+ *  heartbeat's schema below reads it where it is built. */
+export const AppVersionString = z.string().regex(/^\d{1,5}(\.\d{1,5}){1,3}$/, "a version like 0.17.1");
 const Multiaddr = z
   .string()
   .min(1)
@@ -444,6 +449,27 @@ export const MachineHeartbeatSchema = z
     // undone by every heartbeat. Absent keeps the stored label, and
     // displayName above still fills an unnamed row.
     label: z.string().trim().min(1).max(64).optional(),
+    // 2026-12-22 (app repo ADR-026, migration 0017): the app's version, and
+    // the machine's last word on its update order. Only an app that has
+    // seen `updateOrders` in the directory sends them, so a tracker from
+    // before this change — whose strict schema would refuse the whole
+    // heartbeat — never meets them.
+    appVersion: AppVersionString.optional(),
+    update: z
+      .object({
+        state: z.enum(["taken", "downloading", "installing", "done", "failed", "current"]),
+        // The version it reached, or why it stopped: another machine's
+        // text, stored to be SHOWN as text and bounded here.
+        note: z.string().trim().min(1).max(200).nullable().optional(),
+        // The moment of the order the word is about — the `orderedAt` the
+        // directory showed for it, in epoch milliseconds. A word about an
+        // order that was made again is not laid on the new one. Absent when
+        // the machine does not say (the app that came back after an
+        // install knows no order).
+        order: z.number().int().min(0).max(8.64e15).nullable().optional(),
+      })
+      .strict()
+      .optional(),
   })
   .strict()
   .refine((body) => (body.chatPeerId ?? null) === null || body.chatPeerProof !== undefined, {
@@ -454,6 +480,16 @@ export const MachineHeartbeatSchema = z
     message: "a proof comes with its chat identity",
     path: ["chatPeerId"],
   });
+
+/** POST /api/v1/account/machines/[target]/update — one machine of the
+ *  account orders an update for another (migration 0017, app repo ADR-026).
+ *  The body carries nothing that is executed: the ordering machine may say
+ *  the version it had seen, which is stored to be shown. */
+export const MachineUpdateOrderSchema = z
+  .object({
+    version: AppVersionString.optional(),
+  })
+  .strict();
 
 /** POST /admin/account/reset-password — ops password recovery (no
  *  self-service reset exists); sets a new hash for a known user name. The

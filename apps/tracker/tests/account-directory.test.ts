@@ -181,7 +181,8 @@ describe("room-scoped directory (migration 0013)", () => {
     // In no room: an empty list for itself.
     expect(await directoryRows(loner)).toEqual([]);
 
-    // A row carries the room it was matched by, next to the contact fields.
+    // A row carries the room it was matched by, next to the contact fields
+    // — and, since 0017, its app version and update order (none of either).
     expect((await directoryRows(a1)).find((row) => row.installationId === a2.installationId)).toEqual({
       installationId: a2.installationId,
       label: "A2",
@@ -190,6 +191,8 @@ describe("room-scoped directory (migration 0013)", () => {
       roomId: ROOM_A,
       chatPeerId: null,
       chatPeerProof: null,
+      appVersion: null,
+      updateOrder: null,
     });
   });
 

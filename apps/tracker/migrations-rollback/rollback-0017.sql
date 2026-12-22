@@ -1,0 +1,12 @@
+-- Rollback for migration 0017 (update orders between an account's
+-- machines, app repo ADR-026). Loses every machine's stored app version and
+-- the orders waiting for them — a machine that had not yet taken its order
+-- does not update. Run only after deleting the 0017 row from
+-- schema_migrations.
+--
+-- With the tracker that keeps orders still deployed, the table may be
+-- dropped and nothing fails: that tracker guards every read and write of it
+-- (the directory then says updateOrders false, the heartbeat still answers
+-- 200, an order answers 503 orders_unavailable). A tracker from before the
+-- orders never reads the table at all.
+DROP TABLE account_machine_updates;

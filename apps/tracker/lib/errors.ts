@@ -30,7 +30,12 @@ export type ErrorCode =
   // frozen status.
   | "model_not_configured"
   | "search_not_configured"
-  | "upstream_error";
+  | "upstream_error"
+  // Additive (migration 0017, update orders): an order made again for a
+  // machine inside the minute after its last one; and a server whose order
+  // table is not there (a database the migration has not reached).
+  | "order_too_soon"
+  | "orders_unavailable";
 
 /** Frozen mapping (msp-v1 §3.4). unknown_profile is 404 on public catalog
  * reads and 400 on request-body validation; call sites pick explicitly. */
@@ -61,6 +66,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   model_not_configured: 503,
   search_not_configured: 503,
   upstream_error: 502,
+  order_too_soon: 429,
+  orders_unavailable: 503,
 };
 
 export interface JsonErrorBody {

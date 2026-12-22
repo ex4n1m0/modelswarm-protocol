@@ -61,10 +61,31 @@ export async function POST(
   // 2026-12-20: a heartbeat that carries `label` SETS the machine's name —
   // by the same write the website's rename route makes, for the account this
   // machine is bound to. The contact update only fills an unnamed row.
-  const { label, ...contact } = guarded.body;
+  // appVersion and update (2026-12-22, app repo ADR-026) are kept apart too:
+  // they go to the machine's update row, not to this contact write.
+  const { label, appVersion, update, ...contact } = guarded.body;
   const touched = await guarded.ctx.store.updateMachineContact(installationId, contact, now);
   if (!touched) {
     return jsonErrorFor("unknown_machine", "no active machine with that id");
+  }
+  // The machine's version, and its last word on its update order (0017):
+  // kept apart from the contact write, and never allowed to fail the
+  // heartbeat — a database the migration has not reached has no table for
+  // them, and a heartbeat refused here would end every session in a day.
+  // The note is the machine's own text, bounded by the schema, shown as text.
+  try {
+    if (appVersion !== undefined) {
+      await guarded.ctx.store.setMachineAppVersion(installationId, appVersion);
+    }
+    if (update !== undefined) {
+      await guarded.ctx.store.reportMachineUpdate(
+        installationId,
+        { state: update.state, note: update.note ?? null, orderMs: update.order ?? null },
+        now,
+      );
+    }
+  } catch {
+    logEvent("error", { event: "account_machine_update_unstored", installationId });
   }
   if (label !== undefined) {
     const owner = await guarded.ctx.store.getActiveAccountForInstallation(installationId);

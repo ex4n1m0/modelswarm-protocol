@@ -17,6 +17,7 @@
 //     multiaddrs, opaque rendezvous blobs, notice objects).
 
 import type { Pool } from "pg";
+import { logEvent } from "@/lib/errors";
 import { buildChallengePrompt } from "@/lib/challenge";
 import {
   EXPIRED_ROW_GRACE_MS,
@@ -311,9 +312,60 @@ export interface AccountMachineRecord {
    * heartbeat published it; null until it did, and after a clear. */
   chatPeerId: string | null;
   /** The chat identity's own signature over its installation id (base64)
-   * — stored with the identity, never checked here. */
+   *  — stored with the identity, never checked here. */
   chatPeerProof: string | null;
 }
+
+/** What a machine last said of its update order (migration 0017, app repo
+ *  ADR-026): it took the order; the installer is downloading; the install
+ *  began; the app that came back is the new one; it stopped, and why; or it
+ *  was on the newest version already. */
+export type MachineUpdateState = "taken" | "downloading" | "installing" | "done" | "failed" | "current";
+
+/** One machine's app version and its update order (migration 0017). A row
+ *  exists from the first heartbeat that named a version. `orderedAt` is
+ *  null until an order is made; `takenAt` until the machine reports
+ *  "taken"; the rest is its last report. Times are epoch milliseconds. */
+export interface MachineUpdateRecord {
+  installationId: string;
+  appVersion: string | null;
+  orderedAt: number | null;
+  orderedBy: string | null;
+  orderedVersion: string | null;
+  takenAt: number | null;
+  state: MachineUpdateState | null;
+  note: string | null;
+  reportedAt: number | null;
+}
+
+/** Whether a machine's word is heard of the order as it stands: while the
+ *  order is open (no word yet, or taken, downloading, installing), or when
+ *  it is exactly the word already kept (the same report sent twice). An
+ *  answer (done, failed, current) ends the order — no later word changes
+ *  it, so an update the person started by hand never turns an answered
+ *  order into another outcome. PgStore's UPDATE carries the same rule in
+ *  its WHERE. */
+export function reportIsHeard(
+  kept: MachineUpdateState | null,
+  said: MachineUpdateState,
+  keptNote: string | null,
+  saidNote: string | null,
+): boolean {
+  if (kept === null || kept === "taken" || kept === "downloading" || kept === "installing") return true;
+  return kept === said && keptNote === saidNote;
+}
+
+/** What became of an order (migration 0017). `ordered`: made, and waiting
+ *  for the machine. `too_soon`: that machine had an order inside the last
+ *  minute, and nothing new was made. `not_allowed`: the caller may not
+ *  order for that machine, or for itself. */
+export type OrderOutcome = "ordered" | "too_soon" | "not_allowed";
+
+/** How long after a machine's last order a new one for it is refused
+ *  (migration 0017). An order sets work off on a machine that is signed in
+ *  — a manifest read, a download, the app closing, a line on its screen —
+ *  so a machine of the account cannot set it off again and again. */
+export const ORDER_AGAIN_MS = 60_000;
 
 export interface TrackerStore {
   /** Clock, shared with the request context (injectable; never Date.now directly). */
@@ -631,6 +683,38 @@ export interface TrackerStore {
    *  with the room its payload asked for. null = in no room; undefined = no
    *  active binding. */
   accountMachineRoom(installationId: string): Promise<string | null | undefined>;
+  /** The app version a machine's heartbeat named (migration 0017) — kept
+   *  with the machine, said in every heartbeat. */
+  setMachineAppVersion(installationId: string, version: string): Promise<void>;
+  /** Order an update for `target`, by `by` (migration 0017, app repo
+   *  ADR-026): both must be active rows of ONE account, and a machine may
+   *  not order itself — the check is inside the write, so nothing can go
+   *  stale between it and the write. An order replaces the row's last one
+   *  and waits again; one made again inside [`ORDER_AGAIN_MS`] of the last
+   *  is refused (`too_soon`). `version` is the one the ordering machine had
+   *  seen: stored to be shown, never used. An order belongs to the binding
+   *  it was made under: when the machine's binding ends or is made anew,
+   *  its order goes with it. */
+  orderMachineUpdate(target: string, by: string, version: string | null, now: number): Promise<OrderOutcome>;
+  /** A machine's report on its order (migration 0017): "taken" stamps
+   *  `takenAt` once; every report heard is its last word. Heard only while
+   *  an order exists and is open (no word yet, or taken, downloading,
+   *  installing), or repeats the word already kept — so the "done" of an
+   *  update the person started by hand days later never turns an order that
+   *  was answered into one that succeeded. `orderMs` is the moment of the
+   *  order the word is about, as the directory showed it: a word about an
+   *  order that was made again is not laid on the new one. Null when the
+   *  machine does not say (the app that came back after an install). The
+   *  report of a machine that updated by its own person's presses makes no
+   *  order. False when not heard. */
+  reportMachineUpdate(
+    installationId: string,
+    report: { state: MachineUpdateState; note: string | null; orderMs: number | null },
+    now: number,
+  ): Promise<boolean>;
+  /** The update rows of these machines (migration 0017) — those that
+   *  have one, in no order that matters. */
+  listMachineUpdates(installationIds: string[]): Promise<MachineUpdateRecord[]>;
   /** Device pairing-code lookup for the dashboard approve flow (newest
    *  matching row, mirroring approveDeviceByUserCode's update set). */
   getDeviceAuthByUserCode(userCode: string): Promise<DeviceAuthRecord | null>;
@@ -686,6 +770,7 @@ export class MemoryStore implements TrackerStore {
   private accountUsersByName = new Map<string, string>(); // userName -> userId
   private userSessions = new Map<string, UserSessionRecord>();
   private accountMachines = new Map<string, AccountMachineRecord>(); // key: `${userId}:${installationId}`
+  private machineUpdates = new Map<string, MachineUpdateRecord>(); // key: installationId
   private sessionAuthorizations: Array<{
     sessionId: string;
     peerIds: string[];
@@ -1620,6 +1705,8 @@ export class MemoryStore implements TrackerStore {
         chatPeerProof: null,
       });
     }
+    // The order belongs to the binding it was made under (0017).
+    this.clearOrder(rec.installationId);
     return "created";
   }
 
@@ -1627,6 +1714,8 @@ export class MemoryStore implements TrackerStore {
     const rec = this.accountMachines.get(`${userId}:${installationId}`);
     if (!rec) return false;
     rec.status = "revoked";
+    // The order was this binding's: it does not outlive it (0017).
+    this.clearOrder(installationId);
     return true;
   }
 
@@ -1641,6 +1730,7 @@ export class MemoryStore implements TrackerStore {
     for (const s of this.sessions.values()) {
       if (s.expiresAt > now && ended.includes(s.installationId)) s.expiresAt = now;
     }
+    for (const id of ended) this.clearOrder(id);
     return ended;
   }
 
@@ -1707,6 +1797,100 @@ export class MemoryStore implements TrackerStore {
       }
     }
     return touched;
+  }
+
+  // -- machine updates (migration 0017, app repo ADR-026) -------------------
+  // The same four statements as PgStore's, case for case.
+
+  /** The machine's update row — made when it first names a version. */
+  private updateRow(installationId: string): MachineUpdateRecord {
+    let rec = this.machineUpdates.get(installationId);
+    if (!rec) {
+      rec = {
+        installationId,
+        appVersion: null,
+        orderedAt: null,
+        orderedBy: null,
+        orderedVersion: null,
+        takenAt: null,
+        state: null,
+        note: null,
+        reportedAt: null,
+      };
+      this.machineUpdates.set(installationId, rec);
+    }
+    return rec;
+  }
+
+  private activeMachineRow(installationId: string): AccountMachineRecord | undefined {
+    for (const rec of this.accountMachines.values()) {
+      if (rec.installationId === installationId && rec.status === "active") return rec;
+    }
+    return undefined;
+  }
+
+  /** An order belongs to the binding it was made under (0017): ended, or
+   *  made anew, the order goes. The version is the machine's own, and
+   *  stays. */
+  private clearOrder(installationId: string): void {
+    const rec = this.machineUpdates.get(installationId);
+    if (!rec) return;
+    rec.orderedAt = null;
+    rec.orderedBy = null;
+    rec.orderedVersion = null;
+    rec.takenAt = null;
+    rec.state = null;
+    rec.note = null;
+    rec.reportedAt = null;
+  }
+
+  async setMachineAppVersion(installationId: string, version: string): Promise<void> {
+    this.updateRow(installationId).appVersion = version;
+  }
+
+  async orderMachineUpdate(target: string, by: string, version: string | null, now: number): Promise<OrderOutcome> {
+    if (target === by) return "not_allowed";
+    const targetRow = this.activeMachineRow(target);
+    const byRow = this.activeMachineRow(by);
+    if (!targetRow || !byRow || targetRow.userId !== byRow.userId) return "not_allowed";
+    const rec = this.updateRow(target);
+    // Made again inside the minute: refused — nothing new is made.
+    if (rec.orderedAt !== null && now - rec.orderedAt < ORDER_AGAIN_MS) return "too_soon";
+    rec.orderedAt = now;
+    rec.orderedBy = by;
+    rec.orderedVersion = version;
+    rec.takenAt = null;
+    rec.state = null;
+    rec.note = null;
+    rec.reportedAt = null;
+    return "ordered";
+  }
+
+  async reportMachineUpdate(
+    installationId: string,
+    report: { state: MachineUpdateState; note: string | null; orderMs: number | null },
+    now: number,
+  ): Promise<boolean> {
+    const rec = this.machineUpdates.get(installationId);
+    if (!rec || rec.orderedAt === null) return false;
+    // A word about another order (one that was made again since) is not
+    // laid on this one.
+    if (report.orderMs !== null && report.orderMs !== rec.orderedAt) return false;
+    if (!reportIsHeard(rec.state, report.state, rec.note, report.note)) return false;
+    if (report.state === "taken" && rec.takenAt === null) rec.takenAt = now;
+    rec.state = report.state;
+    rec.note = report.note;
+    rec.reportedAt = now;
+    return true;
+  }
+
+  async listMachineUpdates(installationIds: string[]): Promise<MachineUpdateRecord[]> {
+    const out: MachineUpdateRecord[] = [];
+    for (const id of installationIds) {
+      const rec = this.machineUpdates.get(id);
+      if (rec) out.push({ ...rec });
+    }
+    return out;
   }
 
   async accountMachineRoom(installationId: string): Promise<string | null | undefined> {
@@ -3079,6 +3263,142 @@ export class PgStore implements TrackerStore {
     }));
   }
 
+  // -- machine updates (migration 0017, app repo ADR-026) -------------------
+  // A table of their own: the machines list above is not touched. The same
+  // four statements as MemoryStore's, case for case.
+
+  async setMachineAppVersion(installationId: string, version: string): Promise<void> {
+    await this.query(
+      `INSERT INTO account_machine_updates (installation_id, app_version)
+       VALUES ($1, $2::varchar)
+       ON CONFLICT (installation_id) DO UPDATE SET app_version = EXCLUDED.app_version`,
+      [installationId, version],
+    );
+  }
+
+  /** An order belongs to the binding it was made under (0017): ended, or
+   *  made anew, the order goes. The version is the machine's own, and
+   *  stays. A failure here is logged and swallowed — the binding's own
+   *  change stands, and a database the migration has not reached has no
+   *  orders to clear. */
+  private async clearOrders(installationIds: string[]): Promise<void> {
+    if (installationIds.length === 0) return;
+    try {
+      await this.query(
+        `UPDATE account_machine_updates SET
+           ordered_at = NULL, ordered_by = NULL, ordered_version = NULL,
+           taken_at = NULL, state = NULL, note = NULL, reported_at = NULL
+         WHERE installation_id = ANY($1::varchar[])`,
+        [installationIds],
+      );
+    } catch {
+      logEvent("error", { event: "account_machine_orders_uncleared", count: installationIds.length });
+    }
+  }
+
+  async orderMachineUpdate(target: string, by: string, version: string | null, now: number): Promise<OrderOutcome> {
+    // Who may order is decided HERE, in the one statement that writes: the
+    // target and the caller must both be active rows, of one account, and
+    // differ. A row is inserted or brought back in the same statement, and
+    // every field of the last order is replaced — it waits again — unless
+    // that order was made inside the minute: then nothing is written.
+    const againAt = PgStore.iso(now - ORDER_AGAIN_MS);
+    const rows = await this.query(
+      `INSERT INTO account_machine_updates
+         (installation_id, ordered_at, ordered_by, ordered_version, taken_at, state, note, reported_at)
+       SELECT m.installation_id, $3::timestamptz, $2::varchar, $4::varchar, NULL, NULL, NULL, NULL
+       FROM account_machines m
+       WHERE m.installation_id = $1 AND m.status = 'active' AND $1::varchar <> $2::varchar
+         AND EXISTS (
+           SELECT 1 FROM account_machines c
+           WHERE c.installation_id = $2 AND c.status = 'active' AND c.user_id = m.user_id
+         )
+       ON CONFLICT (installation_id) DO UPDATE SET
+         ordered_at = EXCLUDED.ordered_at,
+         ordered_by = EXCLUDED.ordered_by,
+         ordered_version = EXCLUDED.ordered_version,
+         taken_at = NULL,
+         state = NULL,
+         note = NULL,
+         reported_at = NULL
+       WHERE account_machine_updates.ordered_at IS NULL OR account_machine_updates.ordered_at <= $5::timestamptz
+       RETURNING installation_id`,
+      [target, by, PgStore.iso(now), version, againAt],
+    );
+    if (rows.length > 0) return "ordered";
+    // Not written: the caller may not order for that machine, or it had an
+    // order inside the minute. Which of the two is read with the SAME
+    // authorization as the write — and nothing is written on it.
+    const soon = await this.query(
+      `SELECT u.installation_id
+       FROM account_machine_updates u
+       JOIN account_machines m ON m.installation_id = u.installation_id AND m.status = 'active'
+       WHERE u.installation_id = $1 AND $1::varchar <> $2::varchar
+         AND EXISTS (
+           SELECT 1 FROM account_machines c
+           WHERE c.installation_id = $2 AND c.status = 'active' AND c.user_id = m.user_id
+         )
+         AND u.ordered_at > $3::timestamptz`,
+      [target, by, againAt],
+    );
+    return soon.length > 0 ? "too_soon" : "not_allowed";
+  }
+
+  async reportMachineUpdate(
+    installationId: string,
+    report: { state: MachineUpdateState; note: string | null; orderMs: number | null },
+    now: number,
+  ): Promise<boolean> {
+    // Only while an order exists, and only while it is open or the report
+    // is exactly the one kept ([`reportIsHeard`] — the same rule, in SQL).
+    // A word about another order (`orderMs`, the moment of the one it is
+    // about) is not laid on this one. "taken" stamps taken_at once,
+    // whatever comes after it.
+    const rows = await this.query(
+      `UPDATE account_machine_updates SET
+         taken_at = CASE WHEN $2::varchar = 'taken' THEN COALESCE(taken_at, $4::timestamptz) ELSE taken_at END,
+         state = $2::varchar,
+         note = $3::varchar,
+         reported_at = $4::timestamptz
+       WHERE installation_id = $1 AND ordered_at IS NOT NULL
+         AND ($5::timestamptz IS NULL OR ordered_at = $5::timestamptz)
+         AND (
+           state IS NULL OR state IN ('taken', 'downloading', 'installing')
+           OR (state = $2::varchar AND note IS NOT DISTINCT FROM $3::varchar)
+         )
+       RETURNING installation_id`,
+      [
+        installationId,
+        report.state,
+        report.note,
+        PgStore.iso(now),
+        report.orderMs === null ? null : PgStore.iso(report.orderMs),
+      ],
+    );
+    return rows.length > 0;
+  }
+
+  async listMachineUpdates(installationIds: string[]): Promise<MachineUpdateRecord[]> {
+    if (installationIds.length === 0) return [];
+    const rows = await this.query(
+      `SELECT installation_id, app_version, ordered_at, ordered_by, ordered_version, taken_at, state, note, reported_at
+       FROM account_machine_updates
+       WHERE installation_id = ANY($1::varchar[])`,
+      [installationIds],
+    );
+    return (rows as Record<string, unknown>[]).map((row) => ({
+      installationId: row.installation_id as string,
+      appVersion: (row.app_version as string | null) ?? null,
+      orderedAt: row.ordered_at === null ? null : (row.ordered_at as Date).getTime(),
+      orderedBy: (row.ordered_by as string | null) ?? null,
+      orderedVersion: (row.ordered_version as string | null) ?? null,
+      takenAt: row.taken_at === null ? null : (row.taken_at as Date).getTime(),
+      state: (row.state as MachineUpdateState | null) ?? null,
+      note: (row.note as string | null) ?? null,
+      reportedAt: row.reported_at === null ? null : (row.reported_at as Date).getTime(),
+    }));
+  }
+
   async accountMachineRoom(installationId: string): Promise<string | null | undefined> {
     const rows = await this.query(
       `SELECT room_id FROM account_machines WHERE installation_id = $1 AND status = 'active'`,
@@ -3155,6 +3475,8 @@ export class PgStore implements TrackerStore {
                last_seen_at = NULL, signaling_device_id = NULL, room_id = NULL, chat_peer_id = NULL, chat_peer_proof = NULL`,
         [rec.userId, rec.installationId, rec.label, at],
       );
+      // The order belongs to the binding it was made under (0017).
+      await this.clearOrders([rec.installationId]);
       return "created";
     } catch (err) {
       if (typeof err === "object" && err !== null && (err as { code?: string }).code === "23505") {
@@ -3171,6 +3493,8 @@ export class PgStore implements TrackerStore {
         RETURNING installation_id`,
       [userId, installationId],
     );
+    // The order was this binding's: it does not outlive it (0017).
+    await this.clearOrders([installationId]);
     return rows.length > 0;
   }
 
@@ -3189,6 +3513,7 @@ export class PgStore implements TrackerStore {
         [PgStore.iso(now), ended],
       );
     }
+    await this.clearOrders(ended);
     return ended;
   }
 

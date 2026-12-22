@@ -502,6 +502,8 @@ describe("device login (ADR-046)", () => {
       roomId: ROOM, // kept through the bare {} heartbeats (absent means keep)
       chatPeerId: null,
       chatPeerProof: null,
+      appVersion: null, // 0017: this heartbeat named no version, and no order was made
+      updateOrder: null,
     });
 
     rig.advance(31 * DAY); // no heartbeat for longer than the window

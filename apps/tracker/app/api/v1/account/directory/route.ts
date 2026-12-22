@@ -10,8 +10,9 @@
 // cookie-authed dashboard keeps using GET /account/machines, which stays
 // account-wide.
 
-import { jsonErrorFor, jsonOk } from "@/lib/errors";
+import { jsonErrorFor, jsonOk, logEvent } from "@/lib/errors";
 import { guardPeerGet } from "@/lib/guard";
+import type { MachineUpdateRecord } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,23 +31,62 @@ export async function GET(req: Request): Promise<Response> {
   const machines = await guarded.ctx.store.listAccountMachines(owner.userId);
   // The caller's own active row sets the scope: its room, and only inside
   // its account. No active row of its own any more (revoked between the two
-  // reads) or no room: an empty list — never the whole account.
+  // reads) or no room: an empty list — never the whole account. (No word on
+  // orders either: nothing of them was read for this answer.)
   const own = machines.find((m) => m.installationId === guarded.installationId && m.status === "active");
-  if (!own || own.roomId === null) return jsonOk({ machines: [] });
+  if (!own || own.roomId === null) return jsonOk({ machines: [], updateOrders: false });
   const room = own.roomId;
+  const listed = machines.filter((m) => m.status === "active" && m.roomId === room);
+  // Each machine's app version and its update order (0017, app repo ADR-026):
+  // a SECOND query, joined here, so the list's own query is unchanged. A
+  // machine reads its own row's order off this list. Without the table — a
+  // database the migration has not reached — the list is still answered,
+  // without them, the event says so, and `updateOrders` is false: no app
+  // then sends the heartbeat fields that would be written to that table.
+  const updates = new Map<string, MachineUpdateRecord>();
+  let updatesReadable = true;
+  try {
+    for (const rec of await guarded.ctx.store.listMachineUpdates(listed.map((m) => m.installationId))) {
+      updates.set(rec.installationId, rec);
+    }
+  } catch {
+    updatesReadable = false;
+    logEvent("error", { event: "account_machine_updates_unreadable" });
+  }
+  const iso = (ms: number) => new Date(ms).toISOString();
   return jsonOk({
-    machines: machines
-      .filter((m) => m.status === "active" && m.roomId === room)
-      .map((m) => ({
+    // Said while their rows could be read, for the apps: this account server
+    // keeps update orders, so an app may send the two heartbeat fields that
+    // belong to them.
+    updateOrders: updatesReadable,
+    machines: listed.map((m) => {
+      const rec = updates.get(m.installationId);
+      return {
         installationId: m.installationId,
         label: m.label,
-        lastSeenAt: m.lastSeenAt === null ? null : new Date(m.lastSeenAt).toISOString(),
+        lastSeenAt: m.lastSeenAt === null ? null : iso(m.lastSeenAt),
         signalingDeviceId: m.signalingDeviceId,
         roomId: m.roomId,
         // The machine's chat identity (0015): how the machines of the room
         // address its chat node — a direct message to its agent.
         chatPeerId: m.chatPeerId,
         chatPeerProof: m.chatPeerProof,
-      })),
+        appVersion: rec?.appVersion ?? null,
+        // The machine's last order, from the moment one is made; null when
+        // there is none. An order is waiting while takenAt is null.
+        updateOrder:
+          rec && rec.orderedAt !== null
+            ? {
+                orderedAt: iso(rec.orderedAt),
+                orderedBy: rec.orderedBy,
+                version: rec.orderedVersion,
+                takenAt: rec.takenAt === null ? null : iso(rec.takenAt),
+                state: rec.state,
+                note: rec.note,
+                reportedAt: rec.reportedAt === null ? null : iso(rec.reportedAt),
+              }
+            : null,
+      };
+    }),
   });
 }

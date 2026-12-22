@@ -63,6 +63,31 @@ describe("Deeparzak landing", () => {
       expect(existsSync(join(appRoot, "public", src ?? ""))).toBe(true);
     }
 
+    // A picture's denser copies (srcSet) exist, and each has the proportions
+    // of the copy the page names in src — so a picture keeps one shape at
+    // every density; the closing line is set in the drawing's sky and moves
+    // with its height. A copy that is its own file is N times it; a box
+    // written in the markup has the same proportions too. (The three crops
+    // are one file, named twice: the 2x of their own box.)
+    const size = (file: string): [number, number] => {
+      const png = readFileSync(join(appRoot, "public", file));
+      return [png.readUInt32BE(16), png.readUInt32BE(20)];
+    };
+    for (const tag of images) {
+      const srcFile = / src="\/([^"]*)"/.exec(tag)?.[1] ?? "";
+      const base = size(srcFile);
+      const copies = (/ srcSet="([^"]*)"/.exec(tag)?.[1] ?? "").split(", ").filter(Boolean);
+      for (const copy of copies) {
+        const [file, descriptor] = copy.split(" ");
+        const [w, h] = size(file);
+        expect(w * base[1]).toBe(h * base[0]);
+        if (descriptor.endsWith("x") && file.slice(1) !== srcFile) expect([w, h]).toEqual(base.map((n) => n * Number(descriptor.slice(0, -1))));
+        if (descriptor.endsWith("w")) expect(w).toBe(Number(descriptor.slice(0, -1)));
+      }
+      const box = [/ width=\{(\d+)\}/.exec(tag)?.[1], / height=\{(\d+)\}/.exec(tag)?.[1]].map(Number);
+      if (box[0] && box[1]) expect(box[0] * base[1]).toBe(box[1] * base[0]);
+    }
+
     // The page never says the manifest's internal product code.
     expect(page).not.toContain("manifest.product");
     expect(page).not.toContain(manifest.product);

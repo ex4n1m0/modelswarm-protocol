@@ -66,9 +66,10 @@ const display = localFont({
 // A phone's browser bar takes the paper too.
 export const viewport: Viewport = { themeColor: "#EAE2D4" };
 
-// The picture a link to this page shows beside itself — the landing's hero
-// as a 1200 × 630 card (typeset in scripts/og-image/og-image.html, rendered
-// to public/og-image.png). A page's `openGraph` replaces the root layout's
+// The picture a link to this page shows beside itself — the landing's last
+// screen, the drawing with the brand and the title in its sky, as a
+// 1200 × 630 card (typeset in scripts/og-image/og-image.html, rendered to
+// public/og-image.png). A page's `openGraph` replaces the root layout's
 // in Next 15 rather than merging into it, so the address, the name and the
 // sentence are said again — from the one module the layout reads too.
 const SHARE_IMAGE = "/og-image.png";
@@ -329,9 +330,10 @@ export default function Home() {
               <p className={styles.accountBody}>
                 Create it on the app&apos;s first screen and sign in with it on
                 every machine; no codes pass between them. It is safe: the site
-                keeps only a hash of your password, never the word, and your
-                chats, files and the tasks your machines hand each other are
-                sealed end to end — the server cannot read them.
+                keeps only a hash of your password, never the word, and the
+                people&apos;s chat, the files and the tasks your machines pass each
+                other are sealed between them — the site relays all three
+                without reading them.
               </p>
             </div>
           </div>
@@ -618,7 +620,8 @@ export default function Home() {
               <ul role="list">
                 <li>
                   Your user name — and your password only to check it, when you
-                  sign in. What is kept is a hash of it, never the word itself.
+                  sign in or create the account. What is kept is a hash of it,
+                  never the word itself.
                 </li>
                 <li>Your machines&apos; names, and when each was last seen.</li>
                 <li>
@@ -724,7 +727,7 @@ export default function Home() {
             className={styles.frieze}
             src="/mark.png"
             srcSet="/mark.png 1536w, /mark-2x.png 3072w, /mark-3x.png 4608w"
-            sizes="(min-width: 100rem) 100rem, 100vw"
+            sizes="min(100vw, 100rem, 165vh)"
             alt=""
             width={1536}
             height={760}

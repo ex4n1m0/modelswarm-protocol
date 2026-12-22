@@ -797,9 +797,15 @@
 /* ---------- the end: the mark, wide, and the way in ---------- */
 /* The drawing is already flat on the page's exact paper (see the note at the
    top of page.tsx), so the plate is only its own size: no box, no blend, no
-   crop. It is capped at 100rem wide so it never grows taller than a screen
-   and, as its paper is the page's, the cap leaves no visible edge. */
+   crop. It is capped at 100rem wide — 792px tall — so it stays within one
+   screen's height on a large monitor and, as its paper is the page's, the
+   cap leaves no visible edge. It is capped by the screen's height too: at
+   165vh the plate is 81.6vh tall, and at the very end of the page — where
+   the footer line takes 56px under it — its top lands 18.4vh above the
+   bottom, clear of the sticky header (61px) on every screen 512px tall or
+   more. Without this, on a laptop the closing line sat behind the header. */
 .footer {
+  position: relative;
   margin-top: 5rem;
   padding: 0;
   border-top: 1px solid var(--border-soft);
@@ -809,8 +815,8 @@
   text-align: left;
 }
 .plate {
-  position: relative;
-  width: min(100%, 100rem);
+  /* Across the page, up to both caps; a narrower plate is centered. */
+  width: min(100%, 100rem, 165vh);
   margin: 0 auto;
 }
 .frieze {
@@ -819,12 +825,13 @@
   height: auto;
 }
 /* The closing line and the way in, in the sky the drawing leaves at its top
-   left — above the wing, left of the rider. From the page's own left edge
-   (the .wrap's content edge; the plate is full width), and no wider than the
-   two lines of the sentence. */
+   left — above the wing, left of the rider. Set against the footer, not the
+   plate: from the page's own left edge (the .wrap's content edge), whatever
+   the plate's width, and 2.72% of the plate's width down from its top (5.5%
+   of its 760:1536 height). No wider than the two lines of the sentence. */
 .plateCta {
   position: absolute;
-  top: 5.5%;
+  top: calc(0.02721 * min(100vw, 100rem, 165vh));
   left: max(1.5rem, calc((100% - 72rem) / 2));
   display: grid;
   gap: 0.9rem;

@@ -26,10 +26,12 @@
   --border: #24334C;
   --border-soft: #1B2638;
   --mono: ui-monospace, "Cascadia Code", "JetBrains Mono", Consolas, monospace;
-  /* The Deeparzak logo's own inks, measured from public/mark.png (2026-12-19):
-     the art's paper (the mean of its background pixels), the beasts' brown
-     (the ground bar), the rider's near-black. The landing maps these onto
-     the tokens above — see `.dz`. */
+  /* The Deeparzak logo's own inks, measured from the owner's first mark
+     (2026-12-19): the art's paper (the mean of its background pixels), the
+     beasts' brown (the ground bar), the rider's near-black. The landing maps
+     these onto the tokens above — see `.dz`. public/mark.png has held the
+     owner's second drawing since 2026-12-22; it was rebuilt on this paper
+     and the colors stayed the first mark's. */
   --paper: #EAE2D4;
   --ochre: #965C18;
   --ink: #1A292E;

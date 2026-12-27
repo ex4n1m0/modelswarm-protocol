@@ -8,32 +8,45 @@
 // identity a seed makes, the account's room, a direct-message room, the
 // proof and voucher a Join carries, every shape an envelope takes (a
 // computer's Ack included), a room key under delivery, a direct-message
-// key under invitation, and a rotation into a second epoch.
+// key under invitation, and a rotation into a second epoch — and, second,
+// on the wires the two share besides the room: the proof a browser
+// registers with, and the hub's own (a registration, a mailbox item and a
+// drain: canonical, signature, body and path).
 //
 // Two lines of the file are not fixed — a rotation frame and the frame
 // after it are sealed with a random nonce — and are right to OPEN, which is
 // what this does with them. The Ed25519 checked here where a signature is
 // made is node:crypto's, never the module under test.
-import { createPrivateKey, sign as nodeSign } from "node:crypto";
+import { createPrivateKey, createPublicKey, sign as nodeSign, verify as nodeVerify } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { accountRoom } from "@/lib/browser/account-key";
 import { identityFromSeed } from "@/lib/browser/identity";
+import { browserOwnMessage } from "@/lib/browser/session";
 import {
+  Hub,
   KIND,
   RoomCrypto,
   admissionProof,
   b64,
   dmRoomHex,
+  drainCanonical,
   hex,
+  isPeerId,
   joinVoucherMessage,
+  leaveMailItem,
+  mailCanonical,
   openRoomKey,
   parseEnvelope,
+  parseMailItems,
+  regCanonical,
   unhex,
   unb64,
   utf8,
+  verifyMailItem,
+  type Signer,
 } from "@/lib/browser/protocol";
 
 const file = join(dirname(fileURLToPath(import.meta.url)), "vectors-from-rust.txt");
@@ -53,6 +66,8 @@ const bytes = (name: string): Uint8Array => {
   return value;
 };
 const json = <T = unknown>(name: string): T => JSON.parse(vector(name)) as T;
+/** A canonical as text, to be compared with its vector's line. */
+const text = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
 
 describe("the website client against the computers' own vectors", () => {
   const alice = identityFromSeed(bytes("seed_a_hex"));
@@ -188,5 +203,81 @@ describe("the website client against the computers' own vectors", () => {
     const plaintext = second.open(chat.Chat.frame, KIND.chat);
     expect(plaintext.length).toBe(Number(vector("epoch2_plaintext_len")));
     expect(hex(plaintext)).toBe(vector("epoch2_plaintext_hex"));
+  });
+});
+
+describe("the browser's own proof and the hub's wire, as the computers write them", () => {
+  const alice = identityFromSeed(bytes("seed_a_hex"));
+  const bob = identityFromSeed(bytes("seed_b_hex"));
+  const TS = Number(vector("ts_ms"));
+  const signer: Signer = alice;
+
+  /** A fetch that writes down what the hub was asked and answers 200. */
+  function asked(): { calls: { path: string; method: string; body: unknown }[]; hub: Hub } {
+    const calls: { path: string; method: string; body: unknown }[] = [];
+    const fetchImpl = async (input: string, init?: RequestInit) => {
+      calls.push({ path: input, method: init?.method ?? "GET", body: typeof init?.body === "string" ? JSON.parse(init.body) : null });
+      return new Response(JSON.stringify({ items: [] }), { status: 200, headers: { "content-type": "application/json" } });
+    };
+    return { calls, hub: new Hub("", fetchImpl, () => TS) };
+  }
+
+  it("registers with the proof a computer checks: the message and its signature, byte for byte", () => {
+    // The computers' room host here is alice's own identity.
+    expect(vector("room_host_peer_id")).toBe(vector("peer_a"));
+    const message = browserOwnMessage(alice.peerId, vector("account_room_hex"), TS);
+    expect(text(message)).toBe(vector("browser_own_message"));
+    expect(b64(alice.sign(message))).toBe(vector("browser_own_sig_b64"));
+    // node:crypto's verdict on the computers' own signature — not the module's.
+    const spki = Buffer.concat([Buffer.from("302a300506032b6570032100", "hex"), Buffer.from(unb64(alice.publicKeyRawB64))]);
+    const key = createPublicKey({ key: spki, format: "der", type: "spki" });
+    expect(nodeVerify(null, Buffer.from(message), key, Buffer.from(unb64(vector("browser_own_sig_b64"))))).toBe(true);
+    expect(alice.publicKeyRawB64).toBe(vector("peer_a_public_key_raw_b64"));
+    expect(vector("room_host_public_key_b64")).toBe(vector("peer_a_public_key_b64"));
+  });
+
+  it("signs a mailbox item over the computers' canonical — and reads and verifies the computer's own item", () => {
+    const to = vector("peer_b");
+    const envJson = vector("mail_env_json");
+    expect(text(mailCanonical(alice.peerId, to, TS, envJson))).toBe(vector("mail_canonical"));
+    const item = leaveMailItem(signer, to, vector("account_room_hex"), TS);
+    expect(item).toEqual(json("mail_item_json"));
+    expect(item.sig_b64).toBe(vector("mail_sig_b64"));
+    // A computer's item, as a drain hands it back: read in the hub's shape and verified here.
+    expect(verifyMailItem(json("mail_item_json"))).toBe(vector("peer_a"));
+    expect(parseMailItems({ items: [json("mail_item_json")] })).toEqual([json("mail_item_json")]);
+    // One item in an answer that is not the hub's shape is no answer.
+    expect(parseMailItems([json("mail_item_json")])).toEqual([]);
+  });
+
+  it("asks the hub as the computers do — a registration, a push and a drain: method, path, body and signature", async () => {
+    const { calls, hub } = asked();
+    expect(text(regCanonical(alice.peerId, alice.publicKeyB64, [], TS))).toBe(vector("reg_canonical"));
+    expect((await hub.reg(alice.peerId, alice.publicKeyB64, alice.sign)).status).toBe(200);
+    expect(calls[0]).toMatchObject({ path: "/api/hub/reg", method: "PUT", body: json("reg_body_json") });
+    expect(json<{ sig_b64: string }>("reg_body_json").sig_b64).toBe(vector("reg_sig_b64"));
+    // An address list is joined with commas, on both sides (a browser sends none).
+    expect(
+      text(regCanonical(alice.peerId, alice.publicKeyB64, ["/ip4/203.0.113.7/udp/443/quic-v1", "/ip4/203.0.113.7/tcp/443"], TS)),
+    ).toBe(vector("reg_canonical_two_addrs"));
+
+    const item = leaveMailItem(signer, vector("peer_b"), vector("account_room_hex"), TS);
+    expect((await hub.mailPush(alice.peerId, alice.publicKeyB64, alice.sign, [item])).status).toBe(200);
+    expect(calls[1]).toMatchObject({ path: "/api/hub/inbox", method: "POST", body: json("mail_push_body_json") });
+
+    expect(await hub.mailDrain(alice.peerId, alice.sign)).toEqual({ status: 200, retryAfterMs: null, items: [] });
+    expect(calls[2]).toMatchObject({ method: "GET" });
+    expect(calls[2]?.path).toBe(vector("drain_path_and_query"));
+    expect(text(drainCanonical(alice.peerId, TS))).toBe(vector("drain_canonical"));
+    expect(calls).toHaveLength(3);
+  });
+
+  it("takes every peer id the computers print for one", () => {
+    for (const name of ["peer_a", "peer_b", "room_host_peer_id"]) expect(isPeerId(vector(name)), name).toBe(true);
+    // The room's record the computers write names the same host and key the site hands out.
+    expect(json<{ host_peer_id: string; host_public_key_b64: string }>("room_record_body_json")).toMatchObject({
+      host_peer_id: vector("room_host_peer_id"),
+      host_public_key_b64: vector("room_host_public_key_b64"),
+    });
   });
 });

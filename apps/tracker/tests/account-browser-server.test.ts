@@ -1131,12 +1131,12 @@ describe("GET /api/v1/account/browser/session", () => {
     void loner;
   });
 
-  it("online is the dashboard's word: a computer is online while it heartbeated inside two minutes", async () => {
+  it("online is the dashboard's word: a computer is online while it heartbeated inside two and a half minutes", async () => {
     const acct = await createAccount("session-online");
     const a = await computer(acct, { roomId: ROOM_A });
     expect((await register(acct.cookie, registration(makeIdentity(), ROOM_A))).status).toBe(200);
 
-    rig.advance(119_999);
+    rig.advance(149_999);
     expect((await readSession(acct.cookie)).machines[0]).toMatchObject({ installationId: a.installationId, online: true });
     rig.advance(2);
     expect((await readSession(acct.cookie)).machines[0]).toMatchObject({ installationId: a.installationId, online: false });

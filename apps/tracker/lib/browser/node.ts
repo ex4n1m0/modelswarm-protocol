@@ -7,8 +7,8 @@
 //
 // WHAT IT DOES, on one clock (tests drive a fake one):
 //   - registers at the hub every 120 s (the drain needs the record, which
-//     lives 300 s), and reads the session every 30 s (the app reads its
-//     account list at that pace); a session that carries no registration of
+//     lives 300 s), and reads the session every 30 s (the app, since 0.22.0,
+//     reads its own list every 60 s); a session that carries no registration of
 //     THIS browser (signed in again elsewhere) is registered again — at most
 //     once a minute — and read behind it, and a list the account stopped
 //     answering for (three failed asks, or five minutes) is not known;
@@ -19,9 +19,9 @@
 //     try more at once for a wake by the person, and the sentence of the
 //     refusal stays up meanwhile. A refused drain or push waits 30 s, never
 //     less than `Retry-After`; a 429 holds everything;
-//   - mails a Join to the room's host — re-sent every 5 s, at most 12 times
-//     — and is seated by that host's KeyDelivery; twelve sends and no seat
-//     an answer's time later is "refused", a "room-sealed" answer is "sealed"
+//   - mails a Join to the room's host — re-sent every 5 s, at most 24 times
+//     — and is seated by that host's KeyDelivery; twenty-four sends and no
+//     seat an answer's time later is "refused", a "room-sealed" answer is "sealed"
 //     for five minutes, then asked again from the start (net.rs). A room a
 //     key ahead of this browser — a frame of a newer epoch from the host or
 //     from a computer of the account, or the host's own frame under another
@@ -170,7 +170,9 @@ export const TIMING = {
    *  signed in, on the bucket the computers on its network share. */
   registerBackoffFirstMs: 15_000,
   registerBackoffMs: 30_000,
-  /** The app reads its account's list every thirty seconds. */
+  /** The app reads its account's list every sixty seconds (0.22.0; thirty
+   *  seconds before): its gates know a browser this long after the site
+   *  lists it. */
   sessionEveryMs: 30_000,
   /** A drain or a push that failed for another reason than the rate is tried again. */
   retryFailureMs: 30_000,
@@ -185,7 +187,12 @@ export const TIMING = {
   /** The person sent or picked within this long: a conversation is active. */
   recentMs: 120_000,
   joinResendMs: 5_000,
-  joinSendsMax: 12,
+  /** Twenty-four sends — two minutes. A computer admits a browser only once
+   *  its own list names it, and reads that list every 60 s: twelve sends
+   *  covered one read to the second, and a computer whose read and whose
+   *  mailbox round fell just so put nothing off the last Join — "refused"
+   *  for a browser that was listed all along. */
+  joinSendsMax: 24,
   /** After the last Join, as long as the worst-case mail round trip
    *  (net.rs: "the worst-case mail round trip is ~80 s" — a computer empties
    *  its mailbox every 60 s) is left for the host's answer before "refused". */

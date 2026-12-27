@@ -23,8 +23,9 @@ interface Machine {
   roomSuffix: string | null;
 }
 
-/** Online window for the machine heartbeat's last-seen touch (0009). */
-const ONLINE_WINDOW_MS = 120_000;
+/** Online window for the machine heartbeat's last-seen touch (0009). The
+ *  app's own figure since 0.22.0, and the browser session route's. */
+const ONLINE_WINDOW_MS = 150_000;
 
 /** Liveness label, computed at render/refresh only — no timers. Online iff
  *  the machine heartbeated inside the window; otherwise minute-level

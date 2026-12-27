@@ -67,8 +67,11 @@ export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 /** A computer is online while it heartbeated inside this window — the
- *  dashboard's (app/account/page.tsx), so the website says one thing. */
-const ONLINE_WINDOW_MS = 120_000;
+ *  dashboard's (app/account/page.tsx), so the website says one thing; and
+ *  the app's own (0.22.0: its list, which carries the stamp, is read every
+ *  sixty seconds, so a healthy computer's stamp can be two minutes old —
+ *  before, all three said two minutes). */
+const ONLINE_WINDOW_MS = 150_000;
 
 /** What the website says of a room: the last eight characters of its id —
  *  the dashboard's machine list's rule (app/account/page.tsx), so the

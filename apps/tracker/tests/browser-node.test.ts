@@ -595,18 +595,23 @@ describe("the browser's node on the mailbox — the paces it keeps", () => {
     expect(w.hub.regs).toBe(2);
   });
 
-  it("re-sends the Join every 5 s, twelve times at the most, then leaves the host an answer's time and gives up", async () => {
+  it("re-sends the Join every 5 s, twenty-four times at the most, then leaves the host an answer's time and gives up", async () => {
     const w = world();
     await w.run(60_000);
-    expect(w.hub.pushTimes.map((t) => t - T0)).toEqual([0, 5_000, 10_000, 15_000, 20_000, 25_000, 30_000, 35_000, 40_000, 45_000, 50_000, 55_000]);
+    expect(w.hub.pushTimes.map((t) => t - T0)).toEqual([
+      0, 5_000, 10_000, 15_000, 20_000, 25_000, 30_000, 35_000, 40_000, 45_000, 50_000, 55_000, 60_000,
+    ]);
     expect(w.hub.sent().every((e) => "Join" in e)).toBe(true);
     expect(view(w).phase).toBe("joining");
-    await w.run(84_000);
-    expect(view(w).phase).toBe("joining"); // t = 144 s: one second short of the answer's time
+    // Two minutes of sends: two whole reads of a computer's list (one every 60 s since 0.22.0).
+    await w.run(55_000);
+    expect(w.hub.pushes).toHaveLength(24); // t = 115 s: the last went now
+    await w.run(89_000);
+    expect(view(w).phase).toBe("joining"); // t = 204 s: one second short of the answer's time
     await w.run(1_000);
-    expect(view(w).phase).toBe("refused"); // t = 145 s: 55 s + 90 s
+    expect(view(w).phase).toBe("refused"); // t = 205 s: 115 s + 90 s
     await w.run(120_000);
-    expect(w.hub.pushes).toHaveLength(12);
+    expect(w.hub.pushes).toHaveLength(24);
   });
 
   it("is seated by the host's key delivery, and asks nothing more of the host", async () => {
@@ -629,9 +634,11 @@ describe("the browser's node on the mailbox — the paces it keeps", () => {
     w.alpha.mail(w.hub, w.browser.peerId, { Error: { message: JOIN_REFUSED } }, w.now());
     await w.run(8_000);
     expect(view(w)).toMatchObject({ phase: "joining", joinAnswer: JOIN_REFUSED });
-    await w.run(137_000);
-    expect(view(w)).toMatchObject({ phase: "refused", joinAnswer: JOIN_REFUSED });
-    expect(ofKind(w.hub.sent(), "Join")).toHaveLength(12);
+    await w.run(196_000);
+    expect(view(w)).toMatchObject({ phase: "joining", joinAnswer: JOIN_REFUSED }); // t = 204 s
+    await w.run(1_000);
+    expect(view(w)).toMatchObject({ phase: "refused", joinAnswer: JOIN_REFUSED }); // t = 205 s
+    expect(ofKind(w.hub.sent(), "Join")).toHaveLength(24);
   });
 
   it("a host that answers 'room-sealed' is not asked again", async () => {
@@ -646,12 +653,12 @@ describe("the browser's node on the mailbox — the paces it keeps", () => {
 
   it("'refused' is not the end: the person can have the host asked again from the start", async () => {
     const w = world();
-    await w.run(146_000);
+    await w.run(206_000); // 24 sends to 115 s, then the answer's 90 s
     expect(view(w).phase).toBe("refused");
     w.node.retryJoin();
     expect(view(w)).toMatchObject({ phase: "joining", joinAnswer: "" });
     await w.run(1_000);
-    expect(ofKind(w.hub.sent(), "Join")).toHaveLength(13);
+    expect(ofKind(w.hub.sent(), "Join")).toHaveLength(25); // the twenty-four, and the retry's first
   });
 
   it("with no host named, nothing is mailed; a host named later is asked", async () => {
@@ -2293,7 +2300,7 @@ describe("the pane choice (lib/browser/draw `panesFor`) — by the machine, neve
 
   it("every send, stop and ask-again tells the page it acted — once, after the node took it", async () => {
     const w = world();
-    await w.run(146_000); // the host never answers: "refused" — the room's button is offered
+    await w.run(206_000); // the host never answers: "refused" (24 sends to 115 s, then 90 s) — the room's button is offered
     expect(view(w).phase).toBe("refused");
     let acted = 0;
     const onActed = (): void => void acted++;

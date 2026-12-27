@@ -52,6 +52,8 @@ interface SiteScript {
   session?: (read: number) => Response;
   /** What the register route answers. May throw. */
   register?: () => Response;
+  /** What the logout route answers. May throw; 200 by default. */
+  logout?: () => Response;
 }
 
 /** The site as a test scripts it, and every call the browser made of it. */
@@ -67,6 +69,7 @@ function site(script: SiteScript = {}): {
     calls.push({ path, method: init?.method ?? "GET", init });
     if (path === BROWSER_SESSION_PATH) return (script.session ?? ((): Response => json(sessionAnswer())))(++reads);
     if (path === BROWSER_REGISTER_PATH) return (script.register ?? ((): Response => json({ ok: true })))();
+    if (path === ACCOUNT_LOGOUT_PATH) return (script.logout ?? ((): Response => json({ ok: true })))();
     return json({ ok: true });
   };
   return {
@@ -103,7 +106,7 @@ async function stopped(script: SiteScript, fails = false) {
   const d = derivation(fails);
   const result = await attempt(theSite, d.derive);
   if (result.ok) throw new Error("the start went on");
-  return { problem: result.problem, sentence: startSentence(result.problem), site: theSite, gk: d.gk };
+  return { problem: result.problem, sentence: startSentence(result.problem), ended: result.ended, site: theSite, gk: d.gk };
 }
 
 describe("the start", () => {
@@ -186,8 +189,10 @@ describe("the start", () => {
     };
     for (const [name, outcome] of Object.entries(cases)) {
       expect(outcome.sentence, name).toBe(sentences[name]);
-      // Signed out behind it, once — the last call the start made.
+      // Signed out behind it, once — the last call the start made — and the
+      // site said so (this site answers every logout 200).
       expect(outcome.site.logouts(), name).toBe(1);
+      expect(outcome.ended, name).toBe(true);
       const last = outcome.site.calls.at(-1);
       expect([last?.method, last?.path, last?.init?.keepalive], name).toEqual(["POST", ACCOUNT_LOGOUT_PATH, true]);
     }
@@ -200,21 +205,47 @@ describe("the start", () => {
     }
   });
 
-  it("ends the site's session with a JSON body, as the logout route requires — and a network that refuses is no error", async () => {
+  it("ends the site's session with a JSON body, as the logout route requires — and says whether the site confirmed it", async () => {
     const calls: Call[] = [];
-    let refuse = true;
+    let answer: "refused" | "ended" | "none" | "down" = "refused";
     const fetchImpl: FetchLike = async (path, init) => {
       calls.push({ path, method: init?.method ?? "GET", init });
-      if (refuse) throw new TypeError("offline");
+      if (answer === "refused") throw new TypeError("offline");
+      if (answer === "none") return json({ error: { code: "unauthorized" } }, 401);
+      if (answer === "down") return json({ error: { code: "x" } }, 503);
       return json({ ok: true });
     };
-    await logoutOnSite(fetchImpl);
-    refuse = false;
-    await logoutOnSite(fetchImpl);
+    // A network that refuses is no error — and it is no sign-out either: the
+    // page must not show a sign-in form behind a session that still stands.
+    expect(await logoutOnSite(fetchImpl)).toBe(false);
+    answer = "ended";
+    expect(await logoutOnSite(fetchImpl)).toBe(true);
+    answer = "none";
+    expect(await logoutOnSite(fetchImpl)).toBe(true); // nothing left to log out (the route's own word)
+    answer = "down";
+    expect(await logoutOnSite(fetchImpl)).toBe(false);
     expect(calls.map((c) => [c.method, c.path])).toEqual([
+      ["POST", ACCOUNT_LOGOUT_PATH],
+      ["POST", ACCOUNT_LOGOUT_PATH],
       ["POST", ACCOUNT_LOGOUT_PATH],
       ["POST", ACCOUNT_LOGOUT_PATH],
     ]);
     expect(calls[1]?.init).toMatchObject({ method: "POST", credentials: "same-origin", cache: "no-store", keepalive: true, body: "{}" });
+  });
+
+  it("a start that stopped while the site could not be asked to end the session says so: `ended` is false, and the sentence stands", async () => {
+    const theSite = site({
+      session: () => { throw new TypeError("network refused"); },
+      logout: () => { throw new TypeError("network refused"); },
+    });
+    const result = await attempt(theSite, derivation().derive);
+    expect(result).toMatchObject({ ok: false, problem: { kind: "network" }, ended: false });
+    expect(theSite.logouts()).toBe(1); // asked all the same
+  });
+
+  it("a logout the site refuses any other way is not an end either", async () => {
+    const theSite = site({ session: () => { throw new TypeError("network refused"); }, logout: () => json({ error: { code: "x" } }, 503) });
+    const result = await attempt(theSite, derivation().derive);
+    expect(result).toMatchObject({ ok: false, problem: { kind: "network" }, ended: false });
   });
 });

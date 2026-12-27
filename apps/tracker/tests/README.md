@@ -43,7 +43,10 @@ named (`ACCOUNT_DATABASE_URL`, else `DATABASE_URL`) and no-ops otherwise.
   `vectors-from-rust.txt`, made by `cargo test -p onlyhumans_core --test
   vectors`): identity, the account's room, a direct-message room, the proof and
   voucher of a Join, every envelope shape (a computer's bare `"Ack"` included),
-  a delivered and an invited key, a rotation into a second epoch.
+  a delivered and an invited key, a rotation into a second epoch — and, on
+  the wires both share, the proof a browser registers with and the hub's own
+  (a registration, a mailbox item and a drain: canonical, signature, body
+  and path).
 - `database-env.ts` (not a test) — the environment for a script a test
   spawns that must see the test database only: nothing from the shell that
   names the account database is carried along.

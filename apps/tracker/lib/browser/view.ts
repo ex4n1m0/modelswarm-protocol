@@ -18,7 +18,8 @@
 
 /** How long a stop the machine took has to reach that computer, and its
  *  answer to come back (useChat `STOP_REACH_MS`): both can travel by the
- *  server's mailbox, which a computer empties every 30 s. */
+ *  server's mailbox, which a computer empties every 60 s — every 5 s while
+ *  a browser of the account is around (0.22.0). */
 export const STOP_REACH_MS = 150_000;
 
 /** The lines a pane keeps: past this the oldest no longer shown are let go

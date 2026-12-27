@@ -49,6 +49,13 @@ const START_LABELS: Record<StartStep, string> = {
  *  each in a sentence of its own): this is the last resort, and nobody is
  *  left signed in behind it. */
 const START_FAILED = "The start did not go on in this browser — sign in again.";
+/** The site did not confirm a sign-out — a request that did not go through,
+ *  or another answer. The chats are closed here either way (the node is),
+ *  but the session, this browser's registration and the cookie may all
+ *  still stand: said, in place of the sign-in form a failed sign-out used
+ *  to hide behind. */
+const SIGN_OUT_UNCONFIRMED =
+  "The site did not confirm the sign-out. The chats are closed in this tab, but this browser may still be signed in to your account — check the connection, then press Sign out again.";
 
 const fetchImpl: FetchLike = (input, init) => fetch(input, init);
 const randomBytes = (length: number): Uint8Array => crypto.getRandomValues(new Uint8Array(length));
@@ -75,7 +82,10 @@ type Stage =
   | { kind: "ready" }
   /** Nothing more can be done here — the account session is already ended —
    *  and the sentence says why. */
-  | { kind: "blocked"; sentence: string };
+  | { kind: "blocked"; sentence: string }
+  /** The site did not confirm a sign-out: the chats are closed, the session
+   *  may not be — said, with the sign-out to press again. */
+  | { kind: "unended" };
 
 type Held = Extract<IdentityAcquisition, { ok: true }>;
 
@@ -99,15 +109,21 @@ export default function RemotePage() {
   };
 
   /** The node's keys are gone with it; the site's session ends; the lock is
-   *  let go; the page starts over at the sign-in. */
+   *  let go; the page starts over at the sign-in. A site that did not say
+   *  the session ended is not papered over with that form: the page says so,
+   *  and the sign-out can be pressed again. */
   async function endSession(): Promise<void> {
     const live = node.current;
     node.current = null;
     loop.current?.stop();
     loop.current = null;
     live?.close(); // one signed Leave to the host, by beacon
-    await logoutOnSite(fetchImpl);
+    const ended = await logoutOnSite(fetchImpl);
     releaseIdentity();
+    if (!ended) {
+      setStage({ kind: "unended" });
+      return;
+    }
     window.location.assign("/remote");
   }
 
@@ -156,6 +172,13 @@ export default function RemotePage() {
       progress: (step) => setStage({ kind: "starting", label: START_LABELS[step] }),
     });
     if (!begun.ok) {
+      // The site did not confirm the sign-out behind a start that stopped:
+      // said before anything else (the sign-in form would hide it).
+      if (!begun.ended) {
+        releaseIdentity();
+        setStage({ kind: "unended" });
+        return;
+      }
       // Another room than this password derives: nothing more is done here.
       if (begun.problem.kind === "room") {
         releaseIdentity();
@@ -206,7 +229,13 @@ export default function RemotePage() {
       try {
         await start(password, identity);
       } catch {
-        await logoutOnSite(fetchImpl);
+        const ended = await logoutOnSite(fetchImpl);
+        if (!ended) {
+          releaseIdentity();
+          setStage({ kind: "unended" });
+          setBusy(false);
+          return;
+        }
         setStage({ kind: "signin", note: START_FAILED });
       }
     } catch {
@@ -316,6 +345,21 @@ export default function RemotePage() {
           </p>
           <button type="button" className={`btn ${s.wide}`} onClick={() => window.location.reload()}>
             Reload
+          </button>
+        </div>
+      </main>
+    );
+  }
+  if (stage.kind === "unended") {
+    return (
+      <main className="acct-shell">
+        <div className={`acct-card ${s.card}`}>
+          <h1 className="acct-title">Not signed out</h1>
+          <p role="alert" className={s.alert}>
+            {SIGN_OUT_UNCONFIRMED}
+          </p>
+          <button type="button" className={`btn ${s.wide}`} onClick={() => void endSession()}>
+            Sign out
           </button>
         </div>
       </main>

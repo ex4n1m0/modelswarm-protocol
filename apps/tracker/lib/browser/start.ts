@@ -43,7 +43,10 @@ export type StartProblem =
 
 export type StartResult =
   | { ok: true; room: AccountRoom; session: BrowserSession; transport: SessionTransport }
-  | { ok: false; problem: StartProblem };
+  /** `ended`: the site said the session is gone — it was deleted, or there
+   *  was none. A start that stopped signs the person out; where the site did
+   *  not confirm it, the page says so instead of showing a sign-in form. */
+  | { ok: false; problem: StartProblem; ended: boolean };
 
 /** How a password and the account's user name become a room: the real one
  *  (Argon2id, about a second in a browser); tests hand in a quick one. */
@@ -56,9 +59,15 @@ const deriveRoom: DeriveRoom = async (password, userName) => {
   return room;
 };
 
-/** End the account session on the site — its cookie goes with it. A start
- *  that did not go on leaves nobody signed in behind it. */
-export function logoutOnSite(fetchImpl: FetchLike): Promise<void> {
+/** End the account session on the site — its cookie goes with it. Answers
+ *  whether the site says the session is gone: it deleted it (200), or there
+ *  was none to delete (401 — the route's own word). A request that did not
+ *  go through, and any other answer, say it did NOT — and a page that shows
+ *  a sign-in form after a sign-out must say so then, not reload: the
+ *  session, this browser's registration and the cookie would all stay
+ *  behind that form, and the person would think otherwise. (A network that
+ *  refuses is no error here: the answer is the caller's to give.) */
+export function logoutOnSite(fetchImpl: FetchLike): Promise<boolean> {
   return fetchImpl(ACCOUNT_LOGOUT_PATH, {
     method: "POST",
     credentials: "same-origin",
@@ -67,8 +76,8 @@ export function logoutOnSite(fetchImpl: FetchLike): Promise<void> {
     headers: { "content-type": "application/json" },
     body: "{}",
   }).then(
-    () => undefined,
-    () => undefined,
+    (res) => res.ok || res.status === 401,
+    () => false,
   );
 }
 
@@ -88,8 +97,8 @@ export async function begin(deps: {
 }): Promise<StartResult> {
   const stop = async (problem: StartProblem, room?: AccountRoom): Promise<StartResult> => {
     if (room) wipe(room.effectiveGk);
-    await logoutOnSite(deps.fetchImpl);
-    return { ok: false, problem };
+    const ended = await logoutOnSite(deps.fetchImpl);
+    return { ok: false, problem, ended };
   };
 
   // The site's time, read off its answers: every timestamp this start signs

@@ -195,11 +195,14 @@ export const TIMING = {
   joinSendsMax: 24,
   /** After the last Join, as long as the worst case leaves for the host's
    *  answer before "refused": a computer on its slow round takes the Join up
-   *  to 65 s later (its mailbox every 60 s, and a tick after that), and an
-   *  idle tab reads the answer up to 30 s after that — about 96 s, measured
-   *  by the second review (ninety covered a healthy start only, and said
-   *  "refused" for six seconds of a listed browser). */
-  joinAnswerMs: 120_000,
+   *  to 65 s later (its mailbox every 60 s, and a tick after that), hands
+   *  its answer to the site a tick or two after that, and an idle tab reads
+   *  it up to 30 s after that — about 96 s by the second review's sum, 105 s
+   *  counting the hand-off. Ninety said "refused" for six seconds of a
+   *  browser that was listed all along; 150 leaves room for a slower
+   *  computer still (the core's own figure for a computer answering a
+   *  computer is 130 s). */
+  joinAnswerMs: 150_000,
   /** One push per so often, and no more than so many a minute (the hub
    *  throttles a sender to 15 a minute). */
   pushGapMs: 4_000,

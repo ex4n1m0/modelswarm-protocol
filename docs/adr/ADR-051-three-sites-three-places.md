@@ -190,7 +190,10 @@ about 1–2 GB a month: at or a little past the allowance, which is cents.
 ## Open, for the owner
 
 Each of these deletes or changes something of the owner's that was not
-named, or is a choice between options; none was done.
+named, or is a choice between options; none was done — until 2026-12-28,
+when the owner answered "do all recommended" to the seven items put to
+them: 1, 3, 4 and 6 are done and 5 is one step from done (*Done on the
+owner's word*, below). Items 2 and 7–12 stay theirs.
 
 1. **The Vercel project `remote-signaling`** — idle since about December
    20, so on Pro its deletion saves nothing today. It matters for item 12:
@@ -238,6 +241,62 @@ named, or is a choice between options; none was done.
     page that was read: build minutes, and the plan's terms. The owner
     turned Pro on themselves that evening, so this is stated, not done.
 
+## Done on the owner's word (2026-12-28)
+
+The owner answered "3 machines on 0.22.1, do all recommended". Read on the
+server first: three complete downloads of the 0.22.1 installer by the
+app's own updater, three machines at 0.22.1 (HP LAPTOP, IGOR, LEG), and
+all three through the relay's handshake at 17:15 UTC on December 27 — the
+new key is accepted by the apps. CRISTINNA is still on 0.18.0 and has
+been offline since December 25; it needs the update when it is back.
+
+1. **The Vercel projects `remote-landing`, `remote-signaling` and
+   `tracker` deleted** (`vercel project delete <name> --confirm-name <name>
+   --scope timedivision`). After each deletion the zone's records were
+   compared with the list taken before: identical, all ten. The dead
+   record `signaling` (its project gone) was removed; nine remain. Every
+   name was checked from outside afterwards. The team holds two projects
+   now: `n38worth-sunset` and `deep-flux`.
+2. **On the VM, `staging-tracker` and `signaling` stopped and disabled**
+   (`systemctl disable --now`). Their files, the one web server block and
+   the one record stay, so `systemctl enable --now` brings them back;
+   `staging-tracker.deepflux.space` answers 502 while its block is in
+   place. Ports 3210 and 38016 are free; 468 MB of memory available
+   (411 before).
+3. **The two Neon stores deleted** — not from Neon's console, which says
+   "To delete this project, use the Neon Postgres integration in Vercel",
+   but with `vercel integration resource delete onlyhumans-chat-prod
+   --disconnect-all --yes --scope timedivision` and the same for
+   `onlyhumans-chat`. The console's project list is empty. Its page says
+   the plan is Free and the subscription is managed in Vercel. What went
+   with them: the `deeparzak` database as it stood before the move of
+   December 27 (the VM has carried the live one since, with a nightly
+   dump at 03:17 UTC), and an empty `neondb`.
+4. **The GitHub repository `ex4n1m0/OnlyHumans` — one step from done.** A
+   mirror was saved first, with every branch and tag, and a bundle of the
+   local `app` branch, which held one commit GitHub never saw (both in
+   `_backups/onlyhumans-solaris-removal-2026-12-27/github-OnlyHumans/`).
+   The deletion was walked through to GitHub's last gate, which asks for
+   the owner's own verification code; the page is left open for them.
+5. **The three local folders.** `Solaris` moved whole into the backup.
+   `OnlyHumans-app` and `OnlyHumans-main` are held open by the session
+   that has them as its working folders — a move is refused — so a
+   complete copy of each was taken instead (789 and 94 files; the
+   copier's own "nothing left" check says so), and the two originals stay
+   in Documents until they are deleted from outside that session.
+
+**Found on the way, not on the list, so not touched — the team's
+marketplace stores** (`vercel storage list --scope timedivision`):
+`remote-signaling-redis` (Upstash, plan "Pay As You Go", nothing connected
+to it since its project went, nothing calling it), `upstash-kv-cyan-flask`
+(Upstash, Free, attached to `deep-flux`; the DeepFlux counters as they
+stood before the move), and seven Vercel Blob stores of old projects
+(`networth-avatars` ×5, `socialgames-blob` ×2), none connected. Vercel's
+usage shows no marketplace line; Upstash billed through Vercel on
+December 2 ($40.15) and December 10 ($6.54), nothing since. The open
+invoice DE037B38-0027 ($12.30 for December 27 to January 27) is made of
+Pro $5.00, "Token Pass Base" $5.00 and tax $2.30.
+
 ## Traps met, each written where it belongs
 
 - A validator says a configuration loads, not what it does: the DeepFlux
@@ -254,3 +313,16 @@ named, or is a choice between options; none was done.
 - A 30-day total read as a running cost: `remote-signaling` looked like
   half the bill and had been idle for a week — read usage by window before
   calling anything a saving.
+- A database made through Vercel's marketplace is not deleted from the
+  provider's console: Neon's page says so in as many words, and
+  `vercel integration resource delete` is the way. `vercel storage list`
+  shows every store a team still has — read it before saying nothing is
+  left.
+- In the in-app browser, a styled click on a dialog's button times out
+  while the button is visible and enabled: a page-side click advances the
+  step, and real key presses are what a typed confirmation accepts.
+  GitHub's last gate for a destructive action is a code only the owner
+  has — walk to it, leave the page, say so.
+- A folder that is a working folder of the running session is held open:
+  it cannot be moved, so copy it, prove the copy with the copier's own
+  "nothing left" mode, and say the original is still there.

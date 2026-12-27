@@ -9,10 +9,19 @@
 // x-msp-session, like the heartbeat) — the app holds no browser cookies; the
 // cookie-authed dashboard keeps using GET /account/machines, which stays
 // account-wide.
+//
+// Since migration 0018 the answer also carries `browsers`: the browsers
+// signed into the caller's own account that registered for the caller's
+// room, each with the peer id, the public key, the name and the proof a
+// machine checks before it talks to it — as with a machine's chat identity
+// (0015). A browser is never a row of `machines`, and nothing else in the
+// answer changes: the key comes last, and an app from before it ignores it.
+// It is a second query, like the update rows; when it cannot be read, the
+// answer is still the directory, with an empty list.
 
 import { jsonErrorFor, jsonOk, logEvent } from "@/lib/errors";
 import { guardPeerGet } from "@/lib/guard";
-import type { MachineUpdateRecord } from "@/lib/store";
+import type { BrowserIdentityRecord, MachineUpdateRecord } from "@/lib/store";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -34,7 +43,7 @@ export async function GET(req: Request): Promise<Response> {
   // reads) or no room: an empty list — never the whole account. (No word on
   // orders either: nothing of them was read for this answer.)
   const own = machines.find((m) => m.installationId === guarded.installationId && m.status === "active");
-  if (!own || own.roomId === null) return jsonOk({ machines: [], updateOrders: false });
+  if (!own || own.roomId === null) return jsonOk({ machines: [], updateOrders: false, browsers: [] });
   const room = own.roomId;
   const listed = machines.filter((m) => m.status === "active" && m.roomId === room);
   // Each machine's app version and its update order (0017, app repo ADR-026):
@@ -52,6 +61,16 @@ export async function GET(req: Request): Promise<Response> {
   } catch {
     updatesReadable = false;
     logEvent("error", { event: "account_machine_updates_unreadable" });
+  }
+  // The browsers signed into the caller's account for this room (0018) —
+  // a second query, read here and joined below, so a browser is never a row
+  // of `machines`. A failing extra must never break the directory: on any
+  // error the list is empty, and the event says so.
+  let browsers: BrowserIdentityRecord[] = [];
+  try {
+    browsers = await guarded.ctx.store.listAccountBrowsers(owner.userId, room, guarded.ctx.now());
+  } catch {
+    logEvent("error", { event: "account_browsers_unreadable" });
   }
   const iso = (ms: number) => new Date(ms).toISOString();
   return jsonOk({
@@ -88,5 +107,18 @@ export async function GET(req: Request): Promise<Response> {
             : null,
       };
     }),
+    // The browsers of the room (0018). The proof is the browser's own
+    // signature over "DeepMulti-browser-own-v1|<peerId>|<roomId>|<proofTsMs>"
+    // — the server checked it when it was registered; an app checks it again.
+    // seenAtMs is when this browser last asked for its session.
+    browsers: browsers.map((b) => ({
+      peerId: b.peerId,
+      publicKeyB64: b.publicKeyB64,
+      name: b.name,
+      roomId: b.roomId,
+      proofTsMs: b.proofAt,
+      proofSigB64: b.proofSigB64,
+      seenAtMs: b.seenAt,
+    })),
   });
 }

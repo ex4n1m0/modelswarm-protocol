@@ -83,3 +83,24 @@ export async function requireAccountUser(
   }
   return { ok: false, response: jsonErrorFor("unauthorized", "account session required") };
 }
+
+/** Cookie-only twin of requireAccountUser, for the route a page of this
+ *  website asks again and again (migration 0018: GET
+ *  /api/v1/account/browser/session). A page has the msw_session cookie and
+ *  nothing else — it can neither read the HttpOnly cookie nor hold a Bearer
+ *  token — so a Bearer header is not looked at here, and a stale cookie is
+ *  not fallen through from (no second candidate exists). The same
+ *  shape-gate, row-aging and 401 as requireAccountUser. */
+export async function requireAccountUserByCookie(
+  req: Request,
+  ctx: TrackerContext,
+): Promise<{ ok: true; userId: string; token: string } | { ok: false; response: Response }> {
+  const token = parseCookieHeader(req.headers.get("cookie")).get(SESSION_COOKIE);
+  if (token && SESSION_TOKEN_PATTERN.test(token)) {
+    const session = await ctx.store.getUserSession(token);
+    if (session && session.expiresAt > ctx.now()) {
+      return { ok: true, userId: session.userId, token };
+    }
+  }
+  return { ok: false, response: jsonErrorFor("unauthorized", "account session required") };
+}

@@ -35,7 +35,12 @@ export type ErrorCode =
   // machine inside the minute after its last one; and a server whose order
   // table is not there (a database the migration has not reached).
   | "order_too_soon"
-  | "orders_unavailable";
+  | "orders_unavailable"
+  // Additive (migration 0018, browser identities): a registration the
+  // index that keeps one website session per chat identity refused —
+  // another session registered the same peer id in the same instant. The
+  // browser registers again at its next ask, so it is retryable.
+  | "identity_taken";
 
 /** Frozen mapping (msp-v1 §3.4). unknown_profile is 404 on public catalog
  * reads and 400 on request-body validation; call sites pick explicitly. */
@@ -68,6 +73,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   upstream_error: 502,
   order_too_soon: 429,
   orders_unavailable: 503,
+  identity_taken: 409,
 };
 
 export interface JsonErrorBody {

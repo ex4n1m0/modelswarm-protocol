@@ -405,6 +405,41 @@ export const AccountMachineLabelSchema = z
   })
   .strict();
 
+/** POST /api/v1/account/browser/register — the browser client registers its
+ *  chat identity on the signed-in website session (migration 0018). Who it is
+ *  in the room — a libp2p Ed25519 peer id with its public key, both as the
+ *  hub's records carry them — what it is called, the room it registers for,
+ *  and its own proof that it holds the identity's key: an Ed25519 signature
+ *  (URL-safe base64) over "DeepMulti-browser-own-v1|<peerId>|<roomId>|<tsMs>".
+ *  The route checks the proof, the key→id binding and the age of tsMs — a
+ *  machine's chat proof (0015) it only keeps. The name is one line of at most
+ *  32 characters. */
+export const AccountBrowserRegisterSchema = z
+  .object({
+    peerId: z.string().regex(/^12D3KooW[1-9A-HJ-NP-Za-km-z]{44}$/, "a libp2p Ed25519 peer id"),
+    // Both as the hub's records carry them: URL-safe base64 without padding
+    // (lib/hub-crypto.ts b64decode) — of the 36-byte libp2p PublicKey
+    // protobuf, and of the 64-byte signature. Exact shapes, so what reaches
+    // the columns never exceeds them, and a malformed encoding is told apart
+    // from a proof that does not verify. The key→id binding stays the
+    // verifier's to judge.
+    publicKeyB64: z.string().regex(/^[A-Za-z0-9_-]{48}$/, "a libp2p Ed25519 public key, URL-safe base64"),
+    sigB64: z.string().regex(/^[A-Za-z0-9_-]{86}$/, "an Ed25519 signature, URL-safe base64"),
+    name: z
+      .string()
+      .trim()
+      .min(1)
+      // No control character and no line or paragraph separator: a name is
+      // one line, on every display and in the database.
+      .refine((name) => !/[\p{Cc}\p{Zl}\p{Zp}]/u.test(name), "a single line")
+      // Characters, as the column (varchar(32)) counts them — not UTF-16
+      // units, of which a character outside the Basic Multilingual Plane is two.
+      .refine((name) => Array.from(name).length <= 32, "at most 32 characters"),
+    roomId: z.string().regex(/^[0-9a-f]{32}$/, "32 lowercase hex room id"),
+    tsMs: z.number().int().min(0).max(8.64e15),
+  })
+  .strict();
+
 /** POST /account/machines/{installationId}/heartbeat — the machine liveness
  *  touch plus optional contact info (migration 0011). Identity is still the
  *  signed envelope + session; the timestamp is server-side. signalingDeviceId

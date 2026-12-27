@@ -25,6 +25,7 @@ import {
   OBSERVATION_TTL_MS,
   ROOM_MOVES_PER_HOUR,
   ROOM_MOVES_WINDOW_MS,
+  BROWSER_SEEN_STAMP_MS,
 } from "@/lib/constants";
 
 // Bounded rendezvous mailboxes (store-invariant extension 2026-10-08):
@@ -272,6 +273,47 @@ export interface UserSessionRecord {
   createdAt: number;
   expiresAt: number;
 }
+
+/** The chat identity a browser registered on a website session (migration
+ *  0018): what the machines of a room need to address the browser and to
+ *  check its proof — nothing of what is said. It lives exactly as long as
+ *  the session: `expiresAt` is that session's. Times are epoch milliseconds;
+ *  `proofAt` is the moment the browser signed its proof, in its own words. */
+export interface BrowserIdentityRecord {
+  peerId: string;
+  /** The identity's public key as the hub's records carry it: the libp2p
+   *  PublicKey protobuf in URL-safe base64. */
+  publicKeyB64: string;
+  name: string;
+  /** The room the browser registered for — an id the app derives from the
+   *  room word, never the word. */
+  roomId: string;
+  proofAt: number;
+  proofSigB64: string;
+  /** Stamped at registration, and by the session route at most once a minute
+   *  after (BROWSER_SEEN_STAMP_MS); null only on a row written by hand. */
+  seenAt: number | null;
+  expiresAt: number;
+}
+
+/** Whether a browser's seen-stamp (migration 0018) is due to move to `now`:
+ *  it is a minute old (BROWSER_SEEN_STAMP_MS) or was never written. Both
+ *  stores ask this before they write, so a browser asking for its session
+ *  every half minute costs one write a minute, not one write an ask. */
+export function browserSeenStampIsDue(seenAt: number | null, now: number): boolean {
+  return seenAt === null || now - seenAt >= BROWSER_SEEN_STAMP_MS;
+}
+
+/** What became of a browser's registration (migration 0018) — both stores
+ *  answer the same words:
+ *  - "registered": the identity sits on the session now.
+ *  - "session_gone": no live session row was found — at the liveness read,
+ *    first, so that nothing was written; or at the set, later, so that what
+ *    the clear cleared stays cleared (the interface says).
+ *  - "identity_taken": Postgres only — the unique index refused the set,
+ *    another session having taken the same peer id in the same instant. The
+ *    set was not written (see TrackerStore.registerBrowserIdentity). */
+export type BrowserRegistration = "registered" | "session_gone" | "identity_taken";
 
 export type AccountMachineStatus = "active" | "revoked";
 
@@ -618,6 +660,70 @@ export interface TrackerStore {
   /** Gate (b) affordance: delete EVERY session row of the user ("sign out
    *  everywhere"). Also the shared core of setAccountUserPassword's kill. */
   deleteAllUserSessions(userId: string): Promise<void>;
+
+  // -- browser identities (migration 0018) ------------------------------------
+  /** Register a browser's chat identity on the LIVE session `token`: its
+   *  life is that session's (nothing here touches expires_at), and it ends
+   *  with the row — sign-out, "sign out everywhere" and a password reset
+   *  delete it without knowing about it. An identity sits on ONE session:
+   *  the peer id is cleared first from every OTHER session that holds it,
+   *  the same account's or another's (the route has verified the proof, so
+   *  the caller holds the key; whoever proves it last holds the identity). A
+   *  session's own earlier identity is replaced, and its own peer id
+   *  registered again is set again — a plain registration. `seenAt` is
+   *  stamped at `now`.
+   *
+   *  THREE steps, in this order, and three answers:
+   *  - "session_gone", and nothing written, anywhere: the session is
+   *    unknown or no longer live at `now` when liveness is read, FIRST.
+   *  - "registered": liveness read, the peer id cleared from every other
+   *    session, the identity set on this one.
+   *  - "session_gone" again — what the clear cleared STAYS cleared, and
+   *    those browsers register again within a minute: the session ended
+   *    between the liveness read and the set, which looks for a live row
+   *    and finds none.
+   *  - "identity_taken", nothing of the set written (security review F3,
+   *    2026-12-27): the rule is the database's too — a partial unique index
+   *    on user_sessions.chat_peer_id (0018) — and it is the referee of a
+   *    TRUE race: another session set the same peer id between this
+   *    registration's clear and its set. The browser registers again later,
+   *    in its turn, and takes the identity then.
+   *
+   *  NOT one statement with a data-modifying CTE. Postgres: "The
+   *  sub-statements in WITH are executed concurrently with each other and
+   *  with the main query. Therefore, when using data-modifying statements in
+   *  WITH, the order in which the specified updates actually happen is
+   *  unpredictable." A set that ran before its own clear would meet the
+   *  other session's row still live at the index — every move of a peer id
+   *  refused. In plain statements the order is the code's.
+   *
+   *  MemoryStore never answers "identity_taken": its three steps are one
+   *  synchronous step, so two registrations cannot interleave — a second one
+   *  starts when the first is done, and is simply the later registration. */
+  registerBrowserIdentity(rec: {
+    token: string;
+    peerId: string;
+    publicKeyB64: string;
+    name: string;
+    roomId: string;
+    proofAt: number;
+    proofSigB64: string;
+    now: number;
+  }): Promise<BrowserRegistration>;
+  /** The identities registered on `userId`'s LIVE sessions for `roomId` —
+   *  what the machine directory shows the machines of that room. A session
+   *  expired at `now` is not listed, though its row may still be there. The
+   *  most recently seen first; then by session, so both stores agree. */
+  listAccountBrowsers(userId: string, roomId: string, now: number): Promise<BrowserIdentityRecord[]>;
+  /** The identity on the LIVE session `token`, or null when it has none. A
+   *  browser asking for its session is a browser that is around, so the
+   *  identity's `seenAt` is moved to `now` — but only when the stored stamp
+   *  is BROWSER_SEEN_STAMP_MS old or older: at most one write a minute per
+   *  session, however often the browser asks. The stamp it answers is the
+   *  one the row holds after that. A session with no identity, or none that
+   *  is due, writes nothing. */
+  browserIdentityOf(token: string, now: number): Promise<BrowserIdentityRecord | null>;
+
   listAccountMachines(userId: string): Promise<AccountMachineRecord[]>;
   /** The single active owner of an installation, if any. */
   getActiveAccountForInstallation(installationId: string): Promise<{ userId: string } | null>;
@@ -761,6 +867,14 @@ export interface TrackerStore {
 // MemoryStore
 // ===========================================================================
 
+/** A user_sessions row as the memory store keeps it: the session record the
+ *  interface hands out, and the browser identity (0018) beside it — ON the
+ *  row, as on Postgres, so every path that deletes or prunes a session takes
+ *  its identity with it without knowing about it. */
+interface StoredUserSession extends UserSessionRecord {
+  browser: Omit<BrowserIdentityRecord, "expiresAt"> | null;
+}
+
 export class MemoryStore implements TrackerStore {
   private installations = new Map<string, InstallationRecord>();
   private deviceAuths = new Map<string, DeviceAuthRecord>();
@@ -790,7 +904,7 @@ export class MemoryStore implements TrackerStore {
   private auditEpochs = new Map<string, number>();
   private accountUsers = new Map<string, AccountUserRecord>(); // key: userId
   private accountUsersByName = new Map<string, string>(); // userName -> userId
-  private userSessions = new Map<string, UserSessionRecord>();
+  private userSessions = new Map<string, StoredUserSession>();
   private accountMachines = new Map<string, AccountMachineRecord>(); // key: `${userId}:${installationId}`
   private machineUpdates = new Map<string, MachineUpdateRecord>(); // key: installationId
   private sessionAuthorizations: Array<{
@@ -1610,7 +1724,7 @@ export class MemoryStore implements TrackerStore {
   }
 
   async createUserSession(rec: UserSessionRecord): Promise<void> {
-    this.userSessions.set(rec.token, { ...rec });
+    this.userSessions.set(rec.token, { ...rec, browser: null });
     // Write-time prune (T5), CENSUS-SAFE tombstone mirror of createSession /
     // PgStore.createUserSession: expired-beyond-grace rows are deleted
     // EXCEPT the newest EXPIRED one per user (Pg ranks the same subset via
@@ -1635,7 +1749,9 @@ export class MemoryStore implements TrackerStore {
 
   async getUserSession(token: string): Promise<UserSessionRecord | null> {
     const rec = this.userSessions.get(token);
-    return rec ? { ...rec } : null;
+    // The session, as it always was: the browser identity on the row (0018)
+    // is read through browserIdentityOf alone.
+    return rec ? { token: rec.token, userId: rec.userId, createdAt: rec.createdAt, expiresAt: rec.expiresAt } : null;
   }
 
   async deleteUserSession(token: string): Promise<void> {
@@ -1646,6 +1762,81 @@ export class MemoryStore implements TrackerStore {
     for (const [token, session] of this.userSessions) {
       if (session.userId === userId) this.userSessions.delete(token);
     }
+  }
+
+  // -- browser identities (migration 0018) -----------------------------------
+  // The same three steps as PgStore's three statements, in the same order —
+  // liveness, clear, set — so nothing is cleared while the registering
+  // session is not live. Here they are one synchronous step, so nothing can
+  // come between them: two registrations cannot interleave (a second one
+  // starts when the first is done, and is the later registration), and a
+  // session cannot end between the liveness read and the set. This store
+  // therefore never answers "identity_taken" (the interface says when
+  // PgStore does).
+
+  async registerBrowserIdentity(rec: {
+    token: string;
+    peerId: string;
+    publicKeyB64: string;
+    name: string;
+    roomId: string;
+    proofAt: number;
+    proofSigB64: string;
+    now: number;
+  }): Promise<BrowserRegistration> {
+    // (0) Liveness, first: a session that is not live writes nothing. The
+    // same lookup serves (2)'s second look — nothing passes in between.
+    const row = this.userSessions.get(rec.token);
+    if (!row || row.expiresAt <= rec.now) return "session_gone";
+    // (1) An identity sits on one session: whoever else held this peer id —
+    // a session of the same account, or of another — does not any more.
+    for (const other of this.userSessions.values()) {
+      if (other !== row && other.browser?.peerId === rec.peerId) other.browser = null;
+    }
+    // (2) The identity on this session.
+    row.browser = {
+      peerId: rec.peerId,
+      publicKeyB64: rec.publicKeyB64,
+      name: rec.name,
+      roomId: rec.roomId,
+      proofAt: rec.proofAt,
+      proofSigB64: rec.proofSigB64,
+      seenAt: rec.now,
+    };
+    return "registered";
+  }
+
+  async listAccountBrowsers(userId: string, roomId: string, now: number): Promise<BrowserIdentityRecord[]> {
+    const matching: Array<{ token: string; identity: BrowserIdentityRecord }> = [];
+    for (const [token, row] of this.userSessions) {
+      if (row.userId !== userId || row.expiresAt <= now || row.browser === null || row.browser.roomId !== roomId) {
+        continue;
+      }
+      matching.push({ token, identity: { ...row.browser, expiresAt: row.expiresAt } });
+    }
+    // The most recently seen first, never-seen last, then by session — the
+    // order of PgStore's ORDER BY.
+    return matching
+      .sort((a, b) => {
+        const aSeen = a.identity.seenAt;
+        const bSeen = b.identity.seenAt;
+        if (aSeen !== bSeen) {
+          if (aSeen === null) return 1;
+          if (bSeen === null) return -1;
+          return bSeen - aSeen;
+        }
+        return a.token < b.token ? -1 : 1;
+      })
+      .map((entry) => entry.identity);
+  }
+
+  async browserIdentityOf(token: string, now: number): Promise<BrowserIdentityRecord | null> {
+    const row = this.userSessions.get(token);
+    if (!row || row.browser === null || row.expiresAt <= now) return null;
+    // The stamp moves only once it is a minute old — at most one write a
+    // minute, however often the browser asks.
+    if (browserSeenStampIsDue(row.browser.seenAt, now)) row.browser.seenAt = now;
+    return { ...row.browser, expiresAt: row.expiresAt };
   }
 
   async listAccountMachines(userId: string): Promise<AccountMachineRecord[]> {
@@ -3284,6 +3475,133 @@ export class PgStore implements TrackerStore {
 
   async deleteAllUserSessions(userId: string): Promise<void> {
     await this.query(`DELETE FROM user_sessions WHERE user_id = $1`, [userId]);
+  }
+
+  // -- browser identities (migration 0018) -----------------------------------
+  // Columns of user_sessions, so every deletion of a session row ends its
+  // identity with it. The registration is THREE plain statements — liveness,
+  // clear, set — the same three steps as MemoryStore's, in the same order:
+  // nothing is cleared while the registering session is not live. Why not
+  // one statement: the interface quotes Postgres, and the method below says
+  // it again.
+
+  /** The columns every read of a registered session answers — ONE list, so
+   *  both reads below name the same columns, and the mapper reads exactly
+   *  these (a column a statement forgot would read as undefined here). */
+  private static readonly BROWSER_IDENTITY_COLUMNS = `chat_peer_id, chat_public_key_b64, chat_name, chat_room_id,
+              chat_proof_at, chat_proof_sig_b64, chat_seen_at, expires_at`;
+
+  /** A row of BROWSER_IDENTITY_COLUMNS. */
+  private static rowToBrowserIdentity(row: Record<string, unknown>): BrowserIdentityRecord {
+    return {
+      peerId: row.chat_peer_id as string,
+      publicKeyB64: row.chat_public_key_b64 as string,
+      name: row.chat_name as string,
+      roomId: row.chat_room_id as string,
+      proofAt: (row.chat_proof_at as Date).getTime(),
+      proofSigB64: row.chat_proof_sig_b64 as string,
+      seenAt: row.chat_seen_at === null ? null : (row.chat_seen_at as Date).getTime(),
+      expiresAt: (row.expires_at as Date).getTime(),
+    };
+  }
+
+  async registerBrowserIdentity(rec: {
+    token: string;
+    peerId: string;
+    publicKeyB64: string;
+    name: string;
+    roomId: string;
+    proofAt: number;
+    proofSigB64: string;
+    now: number;
+  }): Promise<BrowserRegistration> {
+    const at = PgStore.iso(rec.now);
+    // THREE plain statements, in this order — not one statement with a
+    // data-modifying CTE: Postgres runs the sub-statements of WITH
+    // "concurrently with each other and with the main query", their order
+    // "unpredictable" (the interface quotes it), and a set that ran before
+    // its own clear would meet the other session's row still live at the
+    // unique index. Each statement here is its own transaction (the store
+    // has only autocommit query()), so each is finished before the next
+    // begins, and the index stands behind the two that write.
+    // (0) Liveness, first: a session that is not live writes nothing.
+    const live = await this.query(
+      `SELECT 1 FROM user_sessions WHERE token = $1 AND expires_at > $2::timestamptz`,
+      [rec.token, at],
+    );
+    if (live.length === 0) return "session_gone";
+    try {
+      // (1) An identity sits on one session: whoever else held this peer id —
+      // a session of the same account, or of another — does not any more.
+      await this.query(
+        `UPDATE user_sessions SET
+           chat_peer_id = NULL, chat_public_key_b64 = NULL, chat_name = NULL, chat_room_id = NULL,
+           chat_proof_at = NULL, chat_proof_sig_b64 = NULL, chat_seen_at = NULL
+         WHERE chat_peer_id = $1::varchar AND token <> $2`,
+        [rec.peerId, rec.token],
+      );
+      // (2) The identity on this session — liveness looked at again, for the
+      // session may have ended since (0); no live row, nothing is set.
+      const written = await this.query(
+        `UPDATE user_sessions SET
+           chat_peer_id = $1::varchar, chat_public_key_b64 = $4::varchar, chat_name = $5::varchar,
+           chat_room_id = $6::varchar, chat_proof_at = $7::timestamptz, chat_proof_sig_b64 = $8::varchar,
+           chat_seen_at = $3::timestamptz
+         WHERE token = $2 AND expires_at > $3::timestamptz
+         RETURNING token`,
+        [
+          rec.peerId,
+          rec.token,
+          at,
+          rec.publicKeyB64,
+          rec.name,
+          rec.roomId,
+          PgStore.iso(rec.proofAt),
+          rec.proofSigB64,
+        ],
+      );
+      return written.length === 0 ? "session_gone" : "registered";
+    } catch (err) {
+      // The index refused the set (23505): another session set this peer id
+      // between this registration's clear and its set — the true race, which
+      // the index referees. Or a deadlock (40P01): on the set, or on the
+      // clear in a ring of three sessions. Either way the set was not
+      // written; what the clear cleared, if it ran, stays cleared.
+      const code = typeof err === "object" && err !== null ? (err as { code?: string }).code : undefined;
+      if (code === "23505" || code === "40P01") return "identity_taken";
+      throw err;
+    }
+  }
+
+  async listAccountBrowsers(userId: string, roomId: string, now: number): Promise<BrowserIdentityRecord[]> {
+    const rows = await this.query(
+      `SELECT ${PgStore.BROWSER_IDENTITY_COLUMNS}
+       FROM user_sessions
+       WHERE user_id = $1 AND chat_peer_id IS NOT NULL AND chat_room_id = $2 AND expires_at > $3::timestamptz
+       ORDER BY chat_seen_at DESC NULLS LAST, token`,
+      [userId, roomId, PgStore.iso(now)],
+    );
+    return (rows as Record<string, unknown>[]).map((row) => PgStore.rowToBrowserIdentity(row));
+  }
+
+  async browserIdentityOf(token: string, now: number): Promise<BrowserIdentityRecord | null> {
+    // A read — and a write only when the stamp is a minute old, so a browser
+    // asking every half minute costs one write a minute, not one an ask.
+    const rows = await this.query(
+      `SELECT ${PgStore.BROWSER_IDENTITY_COLUMNS}
+       FROM user_sessions
+       WHERE token = $1 AND chat_peer_id IS NOT NULL AND expires_at > $2::timestamptz`,
+      [token, PgStore.iso(now)],
+    );
+    const row = rows[0];
+    if (!row) return null;
+    const identity = PgStore.rowToBrowserIdentity(row as Record<string, unknown>);
+    if (!browserSeenStampIsDue(identity.seenAt, now)) return identity;
+    await this.query(`UPDATE user_sessions SET chat_seen_at = $2::timestamptz WHERE token = $1`, [
+      token,
+      PgStore.iso(now),
+    ]);
+    return { ...identity, seenAt: now };
   }
 
   async listAccountMachines(userId: string): Promise<AccountMachineRecord[]> {

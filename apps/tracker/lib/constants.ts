@@ -54,6 +54,21 @@ export const LOGIN_FAILURES_PER_NAME_PER_MINUTE = 5;
 export const ROOM_MOVES_PER_HOUR = 10;
 export const ROOM_MOVES_WINDOW_MS = 60 * 60 * 1000;
 
+/** How far from the server's clock a browser client's registration proof may
+ *  be signed (migration 0018), either way: the same ±10 min as the hub's
+ *  registrations, for the same reason — a browser's clock drifts, and the
+ *  moment in the proof is what keeps an old one from being presented again
+ *  later. */
+export const BROWSER_PROOF_FRESHNESS_MS = 10 * 60_000;
+
+/** How long a browser's seen-stamp (migration 0018, user_sessions.chat_seen_at)
+ *  stays as written before the session route moves it again. The browser asks
+ *  for its session about every half minute, and every stamp is a write the
+ *  database is billed for: at most one a minute per session is the budget.
+ *  A stamp is still never more than a minute old while the browser is open,
+ *  so an app that reads it knows a browser is around. */
+export const BROWSER_SEEN_STAMP_MS = 60_000;
+
 /** Device enrollment code lifetime. */
 export const DEVICE_CODE_TTL_MS = 15 * 60 * 1000;
 

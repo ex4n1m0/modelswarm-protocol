@@ -146,6 +146,13 @@ export function drainCanonical(peer: string, ts: number): Uint8Array {
   return enc(`OH1-drain-v1|${peer}|${ts}`);
 }
 
+/** The browser client's ownership proof (migration 0018): a browser's chat
+ *  identity signs its peer id, the room it registers for and the moment —
+ *  the sibling of a machine's "DeepMulti-chat-own-v1|" proof (0015). */
+export function browserOwnCanonical(peerId: string, roomId: string, tsMs: number): Uint8Array {
+  return enc(`DeepMulti-browser-own-v1|${peerId}|${roomId}|${tsMs}`);
+}
+
 // ---------------------------------------------------------------------------
 // High-level verifiers (compose decode + verify + binding, fail closed)
 
@@ -178,6 +185,29 @@ export function roomHostVerified(rec: HubRoomHost): boolean {
       return false;
     }
     return peerIdFromLibp2pKey(pubProto) === rec.host_peer_id;
+  } catch {
+    return false;
+  }
+}
+
+/** Browser registration (migration 0018): the proof verifies under the
+ *  included key AND that key derives the claimed peer id — the two checks
+ *  of registrationVerified, over the browser's own text. The server checks
+ *  it BEFORE storing (a machine's chat proof it only keeps). */
+export function browserIdentityVerified(rec: {
+  peerId: string;
+  publicKeyB64: string;
+  roomId: string;
+  tsMs: number;
+  sigB64: string;
+}): boolean {
+  try {
+    const pubProto = b64decode(rec.publicKeyB64);
+    const pubRaw = libp2pEd25519Key(pubProto);
+    const sig = b64decode(rec.sigB64);
+    if (!pubRaw || sig.length !== 64) return false;
+    if (!ed25519Verify(sig, browserOwnCanonical(rec.peerId, rec.roomId, rec.tsMs), pubRaw)) return false;
+    return peerIdFromLibp2pKey(pubProto) === rec.peerId;
   } catch {
     return false;
   }

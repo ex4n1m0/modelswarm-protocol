@@ -21,7 +21,6 @@
 import { createPrivateKey, randomBytes, sign as nodeSign } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as signupRoute from "@/app/api/v1/account/signup/route";
-import * as revokeRoute from "@/app/api/v1/account/machines/[installationId]/revoke/route";
 import * as machineHeartbeatRoute from "@/app/api/v1/account/machines/[installationId]/heartbeat/route";
 import * as deviceStart from "@/app/api/v1/auth/device/start/route";
 import * as loginRoute from "@/app/api/v1/auth/device/login/route";
@@ -327,16 +326,11 @@ describe("hub room routes: the gate", () => {
     const hosted = roomRecord(ID_A, ROOM_X);
     expect((await roomPut(revoked, hosted)).status).toBe(200);
 
-    // Revoked on the website: the row is no longer active, and the device
-    // session outlives it.
-    const revoke = await revokeRoute.POST(
-      new Request(`http://tracker.local/api/v1/account/machines/${revoked.installationId}/revoke`, {
-        method: "POST",
-        headers: { "content-type": "application/json", cookie: acct.cookie, "x-forwarded-for": nextIp() },
-      }),
-      { params: Promise.resolve({ installationId: revoked.installationId }) },
-    );
-    expect(revoke.status).toBe(200);
+    // Revoked with its device session left alive — how every row revoked
+    // before release 0.21.0 still stands, since the website's revoke now
+    // ends the session too (tests/account-machine-remove.test.ts). The gate
+    // must judge the binding, not the session.
+    expect(await rig.store.revokeAccountMachine(acct.userId, revoked.installationId)).toBe(true);
     expect(await answer(await roomGet(revoked, ROOM_X))).toEqual(NO_HOST_RECORD);
     expect(await answer(await roomPut(revoked, roomRecord(ID_A, ROOM_X)))).toEqual(NO_HOST_RECORD);
     expect(await hub.getRoom(ROOM_X)).toEqual(hosted);

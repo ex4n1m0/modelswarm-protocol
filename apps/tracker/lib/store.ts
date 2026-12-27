@@ -397,6 +397,19 @@ export interface TrackerStore {
    *  live at `now`? The logout revokes the binding only when none does (a
    *  newer sign-in's session keeps the binding it was made for). */
   hasLiveSession(installationId: string, now: number): Promise<boolean>;
+  /** Release 0.21.0: end EVERY device session of ONE installation, the way
+   *  expireSession ends one — aged out (expires_at = now), each row staying
+   *  as the census tombstone — but only while the machine is still an
+   *  ACTIVE row of `userId`'s. That condition is inside the write (Pg: an
+   *  EXISTS on account_machines; Memory: the same predicate, in the same
+   *  unbroken step), so a machine that has just moved to another account
+   *  keeps its new sessions. A machine's sessions are its own secrets:
+   *  neither the machine removing it nor the website can name their tokens,
+   *  so the end of a binding needs this and not expireSession — and it has
+   *  to come BEFORE the revoke: once the row is revoked nothing vouches for
+   *  the sessions any more, and the write ends none. The same write
+   *  endAccountDevices makes for every machine of an account. */
+  expireInstallationSessions(userId: string, installationId: string, now: number): Promise<void>;
   /** Distinct installations holding an enrollment session ever — the
    *  auto-approval cap basis (bounded Sybil exposure). */
   countEnrolledInstallations(): Promise<number>;
@@ -648,9 +661,18 @@ export interface TrackerStore {
   /** Revoke one of the user's machines (frees the installation for another
    *  account to bind). Re-binding ALWAYS goes through
    *  bindMachineToAccount's exclusivity check — there is deliberately no
-   *  status='active' path here. False when unknown or not owned. */
+   *  status='active' path here. False when unknown or not owned. True for
+   *  a row of the user's that is already revoked: the write is idempotent,
+   *  so it does not say whether THIS call ended a live binding — a caller
+   *  that must know (the website's revoke, release 0.21.0) reads the active
+   *  owner first. By then the installation may be another account's. */
   revokeAccountMachine(userId: string, installationId: string): Promise<boolean>;
-  setAccountMachineLabel(userId: string, installationId: string, label: string): Promise<boolean>;
+  /** Name one of the user's machines — the website's rename, and the name
+   *  the machine says for itself in a heartbeat. Null UNNAMES it (release
+   *  0.21.0, the removal): the next heartbeat's displayName names it again,
+   *  and a sign-in brings no old name back. False when unknown or not
+   *  owned. */
+  setAccountMachineLabel(userId: string, installationId: string, label: string | null): Promise<boolean>;
   /** Machine heartbeat contact (migrations 0009 + 0011 + 0013 + 0014): stamp
    *  lastSeenAt, set-or-clear signalingDeviceId (present means set — null
    *  clears, so a sharing-off machine drops out of the controllable
@@ -924,6 +946,17 @@ export class MemoryStore implements TrackerStore {
       if (s.installationId === installationId && s.expiresAt > now) return true;
     }
     return false;
+  }
+
+  async expireInstallationSessions(userId: string, installationId: string, now: number): Promise<void> {
+    // The same predicate as Pg's EXISTS — the row is this account's active
+    // one — read and written in one unbroken step, as the statement is.
+    const row = this.activeMachineRow(installationId);
+    if (!row || row.userId !== userId) return;
+    // The step endAccountDevices takes, for the one machine.
+    for (const s of this.sessions.values()) {
+      if (s.installationId === installationId && s.expiresAt > now) s.expiresAt = now;
+    }
   }
 
   async countEnrolledInstallations(): Promise<number> {
@@ -1734,7 +1767,7 @@ export class MemoryStore implements TrackerStore {
     return ended;
   }
 
-  async setAccountMachineLabel(userId: string, installationId: string, label: string): Promise<boolean> {
+  async setAccountMachineLabel(userId: string, installationId: string, label: string | null): Promise<boolean> {
     const rec = this.accountMachines.get(`${userId}:${installationId}`);
     if (!rec) return false;
     rec.label = label;
@@ -2156,6 +2189,21 @@ export class PgStore implements TrackerStore {
       [installationId, PgStore.iso(now)],
     );
     return rows.length > 0;
+  }
+
+  // The single-installation twin of endAccountDevices' second statement
+  // below, under the rule the update order's write keeps (orderMachineUpdate):
+  // only while the row is still this account's active one.
+  async expireInstallationSessions(userId: string, installationId: string, now: number): Promise<void> {
+    await this.query(
+      `UPDATE sessions SET expires_at = $1::timestamptz
+       WHERE installation_id = $2::varchar AND expires_at > $1::timestamptz
+         AND EXISTS (
+           SELECT 1 FROM account_machines m
+           WHERE m.installation_id = $2::varchar AND m.user_id = $3::varchar AND m.status = 'active'
+         )`,
+      [PgStore.iso(now), installationId, userId],
+    );
   }
 
   async countEnrolledInstallations(): Promise<number> {
@@ -3517,7 +3565,9 @@ export class PgStore implements TrackerStore {
     return ended;
   }
 
-  async setAccountMachineLabel(userId: string, installationId: string, label: string): Promise<boolean> {
+  // A null label is SQL NULL (the column is nullable since 0011): the
+  // statement is the rename's, unchanged.
+  async setAccountMachineLabel(userId: string, installationId: string, label: string | null): Promise<boolean> {
     const rows = await this.query(
       `UPDATE account_machines SET label = $3
         WHERE user_id = $1 AND installation_id = $2

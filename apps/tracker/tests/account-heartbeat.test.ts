@@ -12,7 +12,6 @@ import * as signupRoute from "@/app/api/v1/account/signup/route";
 import * as machinesRoute from "@/app/api/v1/account/machines/route";
 import * as directoryRoute from "@/app/api/v1/account/directory/route";
 import * as approveRoute from "@/app/api/v1/account/devices/approve/route";
-import * as revokeRoute from "@/app/api/v1/account/machines/[installationId]/revoke/route";
 import * as machineHeartbeatRoute from "@/app/api/v1/account/machines/[installationId]/heartbeat/route";
 import * as labelRoute from "@/app/api/v1/account/machines/[installationId]/label/route";
 import * as deviceStart from "@/app/api/v1/auth/device/start/route";
@@ -189,14 +188,11 @@ describe("machine heartbeat", () => {
     await bind(acct.token, machine);
     expect((await beat(machine)).status).toBe(200);
 
-    const revokeRes = await revokeRoute.POST(
-      new Request(`http://tracker.local/api/v1/account/machines/${machine.installationId}/revoke`, {
-        method: "POST",
-        headers: { "content-type": "application/json", ...withCookie(acct.token) },
-      }),
-      { params: Promise.resolve({ installationId: machine.installationId }) },
-    );
-    expect(revokeRes.status).toBe(200);
+    // Revoked with its device session left alive — how every row revoked
+    // before release 0.21.0 still stands, since the website's revoke now
+    // ends the session too (tests/account-machine-remove.test.ts). The
+    // heartbeat must judge the binding, not the session.
+    expect(await rig.store.revokeAccountMachine(acct.userId, machine.installationId)).toBe(true);
 
     const after = await beat(machine);
     expect(after.status).toBe(404);
@@ -305,15 +301,10 @@ describe("machine heartbeat", () => {
     }
     expect(await row()).toMatchObject({ label: "Studio PC", signalingDeviceId: null });
 
-    // A revoked machine's heartbeat is 404 and names nothing.
-    const revoked = await revokeRoute.POST(
-      new Request("http://tracker.local/api/v1/account/machines/" + machine.installationId + "/revoke", {
-        method: "POST",
-        headers: { "content-type": "application/json", ...withCookie(acct.token) },
-      }),
-      { params: Promise.resolve({ installationId: machine.installationId }) },
-    );
-    expect(revoked.status).toBe(200);
+    // A revoked machine's heartbeat is 404 and names nothing. The row is
+    // revoked with the session left alive, as above: the refusal is the
+    // route's own, not the guard's.
+    expect(await rig.store.revokeAccountMachine(acct.userId, machine.installationId)).toBe(true);
     expect((await beat(machine, machine.installationId, JSON.stringify({ label: "Too late" }))).status).toBe(404);
     expect((await row()).label).toBe("Studio PC");
   });

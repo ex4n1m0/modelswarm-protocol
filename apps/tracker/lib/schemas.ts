@@ -491,6 +491,12 @@ export const MachineUpdateOrderSchema = z
   })
   .strict();
 
+/** POST /api/v1/account/machines/[target]/remove — one machine of the
+ *  account removes another from the list (release 0.21.0). An empty body,
+ *  like the sign-out's: the path names the machine, and nothing else is
+ *  said. */
+export const MachineRemoveSchema = z.object({}).strict();
+
 /** POST /admin/account/reset-password — ops password recovery (no
  *  self-service reset exists); sets a new hash for a known user name. The
  *  new password meets the account rule (lib/password-policy), which the

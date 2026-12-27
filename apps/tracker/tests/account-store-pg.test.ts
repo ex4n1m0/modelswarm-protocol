@@ -176,6 +176,66 @@ describe.skipIf(!dbUrl)("Pg account store", () => {
     expect(await store.getUserSession(token)).toBeNull();
   });
 
+  it("expireInstallationSessions ends an installation's live sessions only while its row is that account's active one, and no other installation's; a null label is NULL (release 0.21.0)", async () => {
+    const user = accountUser();
+    const rival = accountUser();
+    await store.createAccountUser(user);
+    await store.createAccountUser(rival);
+    // The FK target for sessions and account_machines alike.
+    const mine = uid();
+    const theirs = uid();
+    for (const installationId of [mine, theirs]) {
+      await store.upsertInstallation({ installationId, pubKeyB58: `pk${uid()}`.slice(0, 64), createdAt: nowMs });
+    }
+    const mineOlder = `pg-s1-${uid()}`;
+    const mineNewer = `pg-s2-${uid()}`;
+    const theirsToken = `pg-s3-${uid()}`;
+    const session = (token: string, installationId: string, expiresAt: number) => ({ token, installationId, createdAt: nowMs, expiresAt });
+    const live = nowMs + 60_000;
+    await store.createSession(session(mineOlder, mine, live));
+    await store.createSession(session(theirsToken, theirs, live));
+    await store.createSession(session(mineNewer, mine, live));
+
+    // Not this account's active row — the machine is the rival's: nothing ends.
+    await store.bindMachineToAccount({ userId: rival.userId, installationId: mine, label: null, now: nowMs });
+    await store.expireInstallationSessions(user.userId, mine, nowMs + 1000);
+    expect((await store.getSession(mineOlder))!.expiresAt).toBe(live);
+    expect((await store.getSession(mineNewer))!.expiresAt).toBe(live);
+
+    // Moved to this account, as a move does (the rival's row revoked): both
+    // of its sessions end — aged out to the moment given, each row staying
+    // as the census tombstone — and the other installation's does not.
+    await store.revokeAccountMachine(rival.userId, mine);
+    await store.bindMachineToAccount({ userId: user.userId, installationId: mine, label: "Office", now: nowMs });
+    const endedAt = nowMs + 2000;
+    await store.expireInstallationSessions(user.userId, mine, endedAt);
+    await store.expireInstallationSessions(user.userId, theirs, endedAt);
+    expect((await store.getSession(mineOlder))!.expiresAt).toBe(endedAt);
+    expect((await store.getSession(mineNewer))!.expiresAt).toBe(endedAt);
+    expect(await store.hasLiveSession(mine, endedAt)).toBe(false);
+    expect((await store.getSession(theirsToken))!.expiresAt).toBe(live);
+    expect(await store.countEnrolledInstallations()).toBeGreaterThanOrEqual(2);
+
+    // Asked again, later: an ended session is not moved, and never revived.
+    await store.expireInstallationSessions(user.userId, mine, endedAt + 1000);
+    expect((await store.getSession(mineOlder))!.expiresAt).toBe(endedAt);
+    expect(await store.extendSession(mineNewer, endedAt + 1000, endedAt + 2000)).toBe(false);
+
+    // A revoked row vouches for nothing: a session the machine still holds
+    // is left alone.
+    await store.revokeAccountMachine(user.userId, mine);
+    const lateToken = `pg-s4-${uid()}`;
+    await store.createSession(session(lateToken, mine, endedAt + 60_000));
+    await store.expireInstallationSessions(user.userId, mine, endedAt + 2000);
+    expect((await store.getSession(lateToken))!.expiresAt).toBe(endedAt + 60_000);
+
+    // The removal drops a machine's name: NULL, not the word "null".
+    expect(await store.setAccountMachineLabel(user.userId, mine, null)).toBe(true);
+    expect((await store.listAccountMachines(user.userId))[0]?.label).toBeNull();
+    expect(await store.setAccountMachineLabel(user.userId, mine, "Renamed")).toBe(true);
+    expect((await store.listAccountMachines(user.userId))[0]?.label).toBe("Renamed");
+  });
+
   it("claim handshake: claim, conflict, confirm-and-bind, deny (migration 0010 SQL)", async () => {
     const owner = accountUser();
     const rival = accountUser();

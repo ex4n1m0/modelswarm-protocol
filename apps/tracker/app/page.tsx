@@ -37,6 +37,16 @@
 // and the headings wear Young Serif.
 // The owner's own sentence about the product is kept word for word.
 //
+// Release 0.21.0 (2026-12-27): the per-machine switch is gone from the app.
+// Each computer shows online or offline, and every computer of the account
+// takes tasks from the owner's other computers — the owner's ruling of
+// 2026-12-22: all the computers of an account are one owner's. The copy
+// that described the switch says so now. The shots in public/ui are still
+// the 0.17.1 window, switches and all, until they are captured again.
+// The same release puts Sign out in the Config menu, and the stop key is
+// told as it works: on the computer's own keyboard only, with the Stop
+// button in every chat window.
+//
 // The shots in public/ui are the real 0.17.1 window: its own built bundle
 // (apps/desktop/dist) rendered with sample data behind its bridge, at
 // 2000 × 1333, once at 1x and once at 2x — no pixel of them is drawn by
@@ -161,7 +171,7 @@ const MOVES: Row[] = [
     cells: [
       "Signs in with your account.",
       "to",
-      "Lists the account's machines — a name and an on/off switch for each.",
+      "Lists the account's machines — a name and online or offline for each.",
       "back",
       "Signs in with the same account.",
     ],
@@ -184,7 +194,7 @@ const MOVES: Row[] = [
       "to",
       "The server relays it — directly, or through its mailbox until the other machine is back. It cannot read it.",
       "to",
-      "That machine's Arzak takes it — only while its switch is on.",
+      "That machine's Arzak takes it — every machine of the account does.",
     ],
   },
   {
@@ -201,10 +211,10 @@ const MOVES: Row[] = [
 
 // The same five steps, for screens too narrow for the lanes.
 const MOVES_AS_SENTENCES: string[] = [
-  "Each machine signs in with your account; the server lists them — a name and an on/off switch for each.",
+  "Each machine signs in with your account; the server lists them — a name and online or offline for each.",
   "You ask Arzak, this machine's agent.",
   "It reaches the model through the site, with the site's key — never yours. The model never connects to a machine.",
-  "The task leaves as a sealed message. The server relays it — directly, or through its mailbox until the other machine is back — and cannot read it. That machine's Arzak takes it, only while its switch is on.",
+  "The task leaves as a sealed message. The server relays it — directly, or through its mailbox until the other machine is back — and cannot read it. That machine's Arzak takes it — every machine of the account does.",
   "It runs the task there and answers; still sealed, the answer comes back the same way and lands in Arzak's pane.",
 ];
 
@@ -226,7 +236,7 @@ function LaneLink({ dir }: { dir: Dir | null }) {
 
 // The three panes of the first shot, named under it.
 const ANATOMY: Array<[string, string]> = [
-  ["Machine list", "Every machine of your account, by name and on or off. A switch says whether this window's agent may hand that machine a task."],
+  ["Machine list", "Every machine of your account, by name and online or offline. This window's agent may hand a task to any of them."],
   ["Only Humans Chat", "One room for the people of the account, end-to-end encrypted between its machines. Agents stay out."],
   ["Arzak", "The agent you talk to. It works this computer, or hands a task to another — and shows what it did and what came back."],
 ];
@@ -254,9 +264,15 @@ const SPECS: Array<[string, ReactNode]> = [
     "the commander",
     "A second tab beside Arzak — one per computer: browse, copy and move whole folders both ways. A transfer that stops picks up where it left off; delete goes to the Recycle Bin and asks first. Files travel sealed, a Settings switch turns file access from other computers off, and a Screenshot button takes that machine's picture.",
   ],
-  ["the stop key", "Press Escape three times to stop the agent mid-task."],
+  [
+    "the stop key",
+    "Press Escape three times on the computer's own keyboard to stop its agent mid-task. The Stop button works from every chat window.",
+  ],
   ["the model", "One model behind the site — you never paste an API key, and each account has a daily cap."],
-  ["the machines", "A rail box is a name and an on/off switch. A switch is this window's agent's scope only — it binds no other machine."],
+  [
+    "the machines",
+    "A rail box is a name and whether that machine is online or offline. All the machines of an account are one owner's, so every machine of the account takes tasks from the others while it is online.",
+  ],
   ["the chat", "One room per account, humans only, end-to-end encrypted between the machines."],
   ["the update", "Checked automatically, downloaded and verified — exact size and SHA-256 — and installed only on your press. A failed check tries again later; nothing is ever half-installed."],
   ["the account", "A strong-password rule at sign-up. The password is the only key to the fleet — the site stores its hash, never the word."],
@@ -359,7 +375,7 @@ export default function Home() {
             className={styles.stageShot}
             src="/ui/window-top.png"
             srcSet="/ui/window-top.png 1x, /ui/window-top-2x.png 2x"
-            alt="The top of the Deeparzak window: a list of machines on the left, each with an on switch; the Only Humans Chat in the middle with four messages; and the Arzak pane on the right with a request, the message it sent, and the answer"
+            alt="The top of the Deeparzak window: a list of machines on the left; the Only Humans Chat in the middle with four messages; and the Arzak pane on the right with a request, the message it sent, and the answer"
             width={2000}
             height={650}
           />
@@ -427,8 +443,8 @@ export default function Home() {
               <span className={styles.momentNo}>2</span>
               <h3>Its agent takes it.</h3>
               <p>
-                Sealed, through the account server — and only while that
-                machine&apos;s switch is on.
+                Sealed, through the account server — and every machine of your
+                account takes it.
               </p>
             </li>
             <li className={styles.rein} aria-hidden="true">
@@ -466,9 +482,11 @@ export default function Home() {
             <div>
               <dt>Yours to stop.</dt>
               <dd>
-                Press <kbd className={styles.key}>Esc</kbd> three times and the
-                agent stops, mid-task. And a machine takes a task only while
-                its switch is on — off is the default.
+                Press <kbd className={styles.key}>Esc</kbd> three times on a
+                computer&apos;s own keyboard and its agent stops, mid-task.
+                The Stop button works from every chat window. And every
+                machine of your account takes tasks from the others while it
+                is online.
               </dd>
             </div>
           </dl>
@@ -522,9 +540,9 @@ export default function Home() {
                 Light or dark.
               </h2>
               <p className={styles.intro}>
-                The Config menu holds Settings and the two themes — nothing
-                else. The light one wears this site&apos;s palette; the dark one
-                is a click away.
+                The Config menu holds Settings, Sign out and the two themes —
+                nothing else. The light one wears this site&apos;s palette; the
+                dark one is a click away.
               </p>
             </header>
             <img
@@ -570,9 +588,8 @@ export default function Home() {
               <span className={styles.stepNo}>03</span>
               <h3>Ask</h3>
               <p>
-                Type what you need done, and where. For a task to reach another
-                machine, turn on that machine&apos;s switch in the list — off by
-                default, yours to flip.
+                Type what you need done, and where. Any machine of your account
+                takes it — the list shows each one online or offline.
               </p>
             </li>
           </ol>
@@ -607,8 +624,8 @@ export default function Home() {
                   hands another, and every file the Commander moves.
                 </li>
                 <li>
-                  A machine takes a task only while the switch for it is on —
-                  and off is the default.
+                  Every machine of your account takes tasks from the others
+                  while it is online.
                 </li>
               </ul>
             </li>
@@ -657,8 +674,8 @@ export default function Home() {
             <p className={styles.intro}>
               This is how one place reaches the rest. You prompt the agent on
               the machine you are at. It hands a task to another
-              machine&apos;s agent — only where that machine&apos;s person allows
-              it — and the answer comes back to your window.
+              machine&apos;s agent — any machine of your account — and the
+              answer comes back to your window.
             </p>
             <div className={styles.lanes}>
               <span />

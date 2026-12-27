@@ -118,4 +118,18 @@ describe("Deeparzak landing", () => {
     expect([png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual([1200, 630]);
     expect(png.length).toBeLessThan(400_000);
   });
+
+  it("says what the app does since 0.21.0: no per-machine switch, and Sign out in the Config menu", () => {
+    // Whitespace is folded first: a sentence in the JSX runs across lines.
+    const page = read("app/page.tsx").replace(/\s+/g, " ");
+    // The copy that described the switch every machine used to have. (The
+    // Commander's own Settings switch is another thing, and stays.)
+    for (const gone of ["while its switch is on", "switch is on", "an on/off switch", "each with an on switch"]) {
+      expect(page.includes(gone), gone).toBe(false);
+    }
+    // The Config menu's own sentence names Sign out, which it holds since
+    // the same release.
+    const configMenu = /The Config menu holds[^.]*\./.exec(page)?.[0] ?? "";
+    expect(configMenu).toContain("Sign out");
+  });
 });

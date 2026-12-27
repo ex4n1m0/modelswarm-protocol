@@ -24,5 +24,20 @@ against MemoryStore, plus the Phase B endpoints (DESIGN.md):
 The Postgres suites (`pg-enrollment.test.ts`, `account-store-pg.test.ts`) run
 PgStore against real Postgres via DATABASE_URL — `describe.skipIf` locally,
 and in full inside CI's `integration-postgres` job (which migrates first).
-`npm run db:migrate` applies `migrations/*.sql` in order when DATABASE_URL is
-set and no-ops otherwise.
+`npm run db:migrate` applies `migrations/*.sql` in order when a database is
+named (`ACCOUNT_DATABASE_URL`, else `DATABASE_URL`) and no-ops otherwise.
+
+- `account-database.test.ts` — which database the server uses
+  (`lib/account-database.mjs`): the old name alone, the new one winning, a
+  pinned certificate, one that is not a certificate; and that the migration
+  runner follows the same setting. No database needed.
+- `copy-account-database-pg.test.ts` — the one-time copy
+  (`scripts/copy-account-database.mjs`) between two real databases it makes
+  on the Postgres DATABASE_URL names, both by the real migrations: every
+  kind of value a copy can lose, more rows than one statement carries, the
+  sequences, a copy that fails half-way, and each way it refuses — a
+  database that was written to, one that is behind, one already signed,
+  a non-production build, a table it does not handle.
+- `database-env.ts` (not a test) — the environment for a script a test
+  spawns that must see the test database only: nothing from the shell that
+  names the account database is carried along.

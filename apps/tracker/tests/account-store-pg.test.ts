@@ -5,6 +5,7 @@ import { execSync } from "node:child_process";
 import { beforeAll, describe, expect, it } from "vitest";
 import { PgStore, utcDayKey, type AccountUserRecord } from "@/lib/store";
 import { randomBytes } from "node:crypto";
+import { databaseEnv } from "./database-env";
 
 const dbUrl = process.env.DATABASE_URL;
 
@@ -34,7 +35,7 @@ describe.skipIf(!dbUrl)("Pg account store", () => {
   beforeAll(() => {
     // The CI postgres job migrates before tests; local runs may not have.
     execSync("npm run db:migrate", {
-      env: { ...process.env, DATABASE_URL: dbUrl },
+      env: databaseEnv(dbUrl),
       stdio: "pipe",
     });
     nowMs = 1_800_000_000_000;

@@ -1,4 +1,4 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
-  "buildCommand": "npm run db:migrate && next build"
+  "buildCommand": "npm run db:migrate && next build && npm run db:copy-legacy"
 }

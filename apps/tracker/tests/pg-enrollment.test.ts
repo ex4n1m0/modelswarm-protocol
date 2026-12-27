@@ -16,6 +16,7 @@ import { initTrackerContext } from "@/lib/context";
 import { hashPassword } from "@/lib/passwords";
 import { PgStore } from "@/lib/store";
 import { keyPairIds, makeKeypair, seedActiveProfile, signedRequest, testManifest } from "./helpers";
+import { databaseEnv } from "./database-env";
 
 const dbUrl = process.env.DATABASE_URL;
 /** A room id: what the app derives from the room word (32 lowercase hex). */
@@ -29,7 +30,7 @@ describe.skipIf(!dbUrl)("Pg enrollment round-trip", () => {
   beforeAll(() => {
     // The CI postgres job migrates before tests; local runs may not have.
     execSync("npm run db:migrate", {
-      env: { ...process.env, DATABASE_URL: dbUrl },
+      env: databaseEnv(dbUrl),
       stdio: "pipe",
     });
     nowMs = 1_800_000_000_000;

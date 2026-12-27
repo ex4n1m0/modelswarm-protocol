@@ -108,8 +108,8 @@ export function getTrackerContext(): TrackerContext {
 
 /**
  * Replace the context — the test injection point. Any field not provided
- * falls back to a fresh default (a new MemoryStore when DATABASE_URL is
- * unset, so tests never share state with the default context).
+ * falls back to a fresh default (a new MemoryStore when no database is
+ * named, so tests never share state with the default context).
  */
 export function initTrackerContext(overrides: Partial<TrackerContext> = {}): TrackerContext {
   const base = buildDefaultContext();

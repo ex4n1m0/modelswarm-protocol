@@ -1,23 +1,27 @@
 // Forward-only migration runner. Applies every migrations/*.sql in order to
-// the database named by DATABASE_URL, recording applied files in
-// schema_migrations. Without DATABASE_URL it is a no-op (CI/dev without
+// the account database — the one lib/account-database.mjs names:
+// ACCOUNT_DATABASE_URL when it is set, else DATABASE_URL — recording applied
+// files in schema_migrations. Without either it is a no-op (CI/dev without
 // Postgres still exit 0).
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { accountDatabaseClientOptions } from "../lib/account-database.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
 const migrationsDir = join(here, "..", "migrations");
 
-const connectionString = process.env.DATABASE_URL;
+const database = accountDatabaseClientOptions();
 
-if (!connectionString) {
+if (!database) {
   console.log("skipped (no DATABASE_URL)");
   process.exit(0);
 }
 
 const pg = (await import("pg")).default;
-const client = new pg.Client({ connectionString });
+// Ten seconds to reach the database: a machine that does not answer must
+// fail the build, not hang it.
+const client = new pg.Client({ ...database, application_name: "deeparzak-migrate", connectionTimeoutMillis: 10_000 });
 
 async function ensureMigrationTable() {
   await client.query(`

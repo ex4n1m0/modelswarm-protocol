@@ -15,6 +15,7 @@ import type { Client } from "pg";
 import { PgStore, type AccountUserRecord } from "@/lib/store";
 import { BROWSER_SEEN_STAMP_MS } from "@/lib/constants";
 import { randomBytes } from "node:crypto";
+import { databaseEnv } from "./database-env";
 
 const dbUrl = process.env.DATABASE_URL;
 
@@ -54,7 +55,7 @@ describe.skipIf(!dbUrl)("Pg browser identities", () => {
 
   beforeAll(() => {
     // The CI postgres job migrates before tests; local runs may not have.
-    execSync("npm run db:migrate", { env: { ...process.env, DATABASE_URL: dbUrl }, stdio: "pipe" });
+    execSync("npm run db:migrate", { env: databaseEnv(dbUrl), stdio: "pipe" });
     nowMs = 1_800_000_000_000;
     store = new PgStore(dbUrl!, () => nowMs);
   }, 60_000);

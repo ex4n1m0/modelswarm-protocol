@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "db:migrate": "node scripts/migrate.mjs",
+    "db:copy-legacy": "node scripts/copy-account-database.mjs",
     "validate:vectors": "node scripts/validate-vectors.mjs"
   },
   "dependencies": {

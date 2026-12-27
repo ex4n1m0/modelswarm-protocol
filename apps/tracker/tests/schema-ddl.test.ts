@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { readFileSync, readdirSync } from "node:fs";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
+import { databaseEnv } from "./database-env";
 
 const here = dirname(fileURLToPath(import.meta.url));
 // Every migration is parsed (A2/A3 must hold across the whole schema as it
@@ -285,7 +286,7 @@ describe("0018: a browser's chat identity lives on the website session", () => {
 describe("A1 migration runner (no DATABASE_URL path)", () => {
   it("skips cleanly and exits 0 without DATABASE_URL", () => {
     const out = execFileSync("node", [join(here, "..", "scripts", "migrate.mjs")], {
-      env: { ...process.env, DATABASE_URL: "" },
+      env: databaseEnv(""),
       encoding: "utf8",
     });
     expect(out.trim()).toBe("skipped (no DATABASE_URL)");

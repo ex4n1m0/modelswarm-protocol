@@ -2,9 +2,11 @@
 //
 // `TrackerStore` is the single interface every route talks to. Two
 // implementations:
-//   - MemoryStore: Maps, used in tests and when DATABASE_URL is absent.
+//   - MemoryStore: Maps, used in tests and when no database is named.
 //   - PgStore:     Postgres via `pg`, SQL mirroring migrations/0001_init.sql,
-//                  constructed only when DATABASE_URL is set.
+//                  constructed only when a database is named
+//                  (lib/account-database.mjs: ACCOUNT_DATABASE_URL, else
+//                  DATABASE_URL).
 //
 // Invariants (ADR-001 / msp-v1 §3.3):
 //   - Every expiry is row-aging: a stored `expiresAt` compared against the
@@ -17,6 +19,8 @@
 //     multiaddrs, opaque rendezvous blobs, notice objects).
 
 import type { Pool } from "pg";
+import { accountDatabaseClientOptions } from "./account-database.mjs";
+import type { AccountDatabaseSsl } from "./account-database.mjs";
 import { logEvent } from "@/lib/errors";
 import { buildChallengePrompt } from "@/lib/challenge";
 import {
@@ -2136,9 +2140,9 @@ function sorted(value: unknown): unknown {
 }
 
 // ===========================================================================
-// PgStore — SQL mirrors migrations/0001_init.sql. Instantiated only when
-// DATABASE_URL is set; the `pg` module is imported lazily so builds without
-// a database never pull it into the bundle.
+// PgStore — SQL mirrors migrations/0001_init.sql. Instantiated only when a
+// database is named (lib/account-database.mjs); the `pg` module is imported
+// lazily so builds without a database never pull it into the bundle.
 // ===========================================================================
 
 type AnyPool = Pool;
@@ -2150,6 +2154,7 @@ export class PgStore implements TrackerStore {
   constructor(
     private connectionString: string,
     private clock: () => number = Date.now,
+    private ssl?: AccountDatabaseSsl,
   ) {}
 
   now(): number {
@@ -2161,8 +2166,36 @@ export class PgStore implements TrackerStore {
     if (!this.poolPromise) {
       this.poolPromise = (async () => {
         const pg = (await import("pg")).default;
-        this._pool = new pg.Pool({ connectionString: this.connectionString, max: 5 });
-        return this._pool;
+        // Two connections per instance, closed after half a minute idle. The
+        // account database is a Postgres on one machine (since 2026-12-27)
+        // that takes thirty connections in all, shared with another site;
+        // the role may hold twelve; and every serverless instance brings its
+        // own pool. (With Neon a pooler stood in front, and the count did not
+        // matter.) The idle time is three times pg-pool's ten seconds ON
+        // PURPOSE: a new connection to that machine costs about a second,
+        // and the requests come seconds apart.
+        const pool = new pg.Pool({
+          connectionString: this.connectionString,
+          ...(this.ssl ? { ssl: this.ssl } : {}),
+          application_name: "deeparzak-account-server",
+          max: 2,
+          idleTimeoutMillis: 30_000,
+          connectionTimeoutMillis: 10_000,
+          keepAlive: true,
+          keepAliveInitialDelayMillis: 10_000,
+        });
+        // A connection the database or the network drops while it sits idle
+        // is reported on the pool as an event — and with nobody listening,
+        // that event is an uncaught exception: it takes the whole instance
+        // down instead of the pool dropping the dead connection and opening
+        // a new one. Logged with its code alone; a driver's message can name
+        // a machine.
+        pool.on("error", (error: unknown) => {
+          const code = (error as { code?: unknown } | null)?.code;
+          logEvent("warn", { event: "pg_pool_connection_lost", code: typeof code === "string" ? code : "unknown" });
+        });
+        this._pool = pool;
+        return pool;
       })();
     }
     return this.poolPromise;
@@ -3995,7 +4028,7 @@ export class PgStore implements TrackerStore {
 // Factory
 
 export function getStore(clock: () => number = Date.now): TrackerStore {
-  const url = process.env.DATABASE_URL;
-  if (url) return new PgStore(url, clock);
+  const database = accountDatabaseClientOptions();
+  if (database) return new PgStore(database.connectionString, clock, database.ssl);
   return new MemoryStore(clock);
 }

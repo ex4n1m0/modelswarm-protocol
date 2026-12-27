@@ -9,6 +9,7 @@ import { execSync } from "node:child_process";
 import { beforeAll, describe, expect, it } from "vitest";
 import { PgStore, type AccountUserRecord } from "@/lib/store";
 import { randomBytes } from "node:crypto";
+import { databaseEnv } from "./database-env";
 
 const dbUrl = process.env.DATABASE_URL;
 
@@ -31,7 +32,7 @@ describe.skipIf(!dbUrl)("Pg machine updates", () => {
   let nowMs: number;
 
   beforeAll(() => {
-    execSync("npm run db:migrate", { env: { ...process.env, DATABASE_URL: dbUrl }, stdio: "pipe" });
+    execSync("npm run db:migrate", { env: databaseEnv(dbUrl), stdio: "pipe" });
     nowMs = 1_800_000_000_000;
     store = new PgStore(dbUrl!, () => nowMs);
   }, 60_000);

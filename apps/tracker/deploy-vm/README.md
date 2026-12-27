@@ -95,7 +95,11 @@ it. Three rules keep that safe:
   service's own user**, and puts the previous file back if the config is
   not valid or the service refuses the reload. Never rewrite `Caddyfile`
   from a copy taken earlier. `vm-site-caddy.sh` uses it for this site; any
-  other site's block is a small file given to the tool. **The installed
+  other site's block is a small file given to the tool. A block is removed
+  the same way, `caddy-site-block --remove "<site line>"` (the line with
+  the addresses, ending in `{`): only that block and the comment above it,
+  the same validation first, the previous file put back on any failure. A
+  site line that is not in the file removes nothing. **The installed
   copy must be this folder's**: a tool older than 2026-12-27 12:00 UTC
   validates as root and leaves a refused file on disk (the first trap
   below) — install it again with `install -o root -g root -m 755
@@ -129,6 +133,12 @@ vercel api "/v5/domains/<domain>/records" --scope timedivision`.
   ever refused by hand: read `journalctl -u caddy --since '2 min ago'`,
   and put the previous file back (`Caddyfile.bak-<time>`) before anything
   else.
+- **The tool puts the previous file back on ANY failure after it wrote.**
+  Its first restore covered a failed validation only; the rehearsal of the
+  remove mode (2026-12-27) threw a different error between the write and
+  the reload and the changed file stayed on disk. Since then the validate
+  and the reload sit in one guard: whatever goes wrong, the file on disk is
+  the configuration the service is running.
 - **A request's address is the site's start address.** The framework builds
   `req.url` from the address `next start` was given (`-H 127.0.0.1 -p 3211`),
   never from the caller's `Host` — with `-H`, always. Since 4cfd480 the

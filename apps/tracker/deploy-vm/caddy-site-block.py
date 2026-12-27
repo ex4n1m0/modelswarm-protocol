@@ -25,6 +25,14 @@ Usage: caddy-site-block <block-file>
   and the previous file is put back if the config is not valid OR if the
   service refuses the reload.
 
+Usage: caddy-site-block --remove "<site line>"
+      removes ONLY the block under that exact site line - the line with the
+      addresses, ending with "{" - together with the comment lines above it.
+      The same way as above: validated as the service's own user first, the
+      previous file put back if the config is not valid or the reload is
+      refused, and a copy kept as Caddyfile.bak-<time>. A site line that is
+      not in the file removes nothing.
+
   Why the validation runs as the service's user (found the hard way,
   2026-12-27): validating a config PROVISIONS it. A block with a file log
   has its log file opened and created: validated as root, the file came out
@@ -114,29 +122,43 @@ def validate_as_service(text):
 def main():
     if not DRY and hasattr(os, "geteuid") and os.geteuid() != 0:
         raise SystemExit("run as root")
-    if len(sys.argv) != 2:
+    remove = len(sys.argv) == 3 and sys.argv[1] == "--remove"
+    if not remove and len(sys.argv) != 2:
         raise SystemExit(__doc__)
-    with open(sys.argv[1], encoding="utf-8") as handle:
-        block = handle.read().replace("\r\n", "\n").rstrip("\n").split("\n")
-    if not block[0].startswith("# "):
-        raise SystemExit("the first line of the block file must be a comment that names the site")
-    site = site_line_of(block)
     with open(CADDYFILE, encoding="utf-8") as handle:
         lines = handle.read().split("\n")
 
-    found = find_block(lines, site)
-    if found is not None and lines[found[0]:found[1] + 1] == block:
-        print("block unchanged: %s" % site)
-        return
-    if found is None:
-        while lines and lines[-1] == "":
-            lines.pop()
-        lines += ["", *block, ""]
-        what = "appended"
-    else:
+    if remove:
+        site = sys.argv[2].rstrip()
+        found = find_block(lines, site)
+        if found is None:
+            raise SystemExit("no block has that site line, so there is nothing to remove: %s" % site)
         start, end = found
-        lines[start:end + 1] = block
-        what = "replaced"
+        # The blank line that parted the block from the one before it goes too.
+        if start > 0 and lines[start - 1] == "":
+            start -= 1
+        print("removing %d lines: %s" % (end - start + 1, site))
+        del lines[start:end + 1]
+        what = "removed"
+    else:
+        with open(sys.argv[1], encoding="utf-8") as handle:
+            block = handle.read().replace("\r\n", "\n").rstrip("\n").split("\n")
+        if not block[0].startswith("# "):
+            raise SystemExit("the first line of the block file must be a comment that names the site")
+        site = site_line_of(block)
+        found = find_block(lines, site)
+        if found is not None and lines[found[0]:found[1] + 1] == block:
+            print("block unchanged: %s" % site)
+            return
+        if found is None:
+            while lines and lines[-1] == "":
+                lines.pop()
+            lines += ["", *block, ""]
+            what = "appended"
+        else:
+            start, end = found
+            lines[start:end + 1] = block
+            what = "replaced"
     if DRY:
         print("(dry) would be %s; the file would become:" % what)
         print("\n".join(lines))
@@ -146,21 +168,28 @@ def main():
     with open(CADDYFILE, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines))
 
-    ok, said = validate_as_service("\n".join(lines))
-    if not ok:
-        shutil.copy2(backup, CADDYFILE)
-        raise SystemExit("the new config is not one the service can load: the previous file was put back.\n"
-                         + said[-600:])
+    # From here on the file is changed. Whatever goes wrong - a config the
+    # service cannot load, a refused reload, or something nobody foresaw
+    # (found 2026-12-27: an unexpected error left the changed file in place)
+    # - the previous file goes back, so the file on disk never holds a
+    # config the service is not running.
     try:
-        subprocess.run(["systemctl", "reload", SERVICE], check=True, capture_output=True, text=True)
-    except subprocess.CalledProcessError as err:
-        # Refused: the server goes on with the configuration it HAD - and
-        # the file must say the same, or its next start would find nothing
-        # it can load.
+        ok, said = validate_as_service("\n".join(lines))
+        if not ok:
+            raise SystemExit("the new config is not one the service can load: the previous file was put back.\n"
+                             + said[-600:])
+        try:
+            subprocess.run(["systemctl", "reload", SERVICE], check=True, capture_output=True, text=True)
+        except subprocess.CalledProcessError as err:
+            # Refused: the server goes on with the configuration it HAD - and
+            # the file must say the same, or its next start would find nothing
+            # it can load.
+            raise SystemExit("the service refused the reload: the previous file was put back, and the server "
+                             "still runs the configuration it had. Its reasons:\n" + (err.stderr or "").strip()[-600:]
+                             + "\n(read them with: journalctl -u %s --since '2 min ago')" % SERVICE)
+    except BaseException:
         shutil.copy2(backup, CADDYFILE)
-        raise SystemExit("the service refused the reload: the previous file was put back, and the server "
-                         "still runs the configuration it had. Its reasons:\n" + (err.stderr or "").strip()[-600:]
-                         + "\n(read them with: journalctl -u %s --since '2 min ago')" % SERVICE)
+        raise
     print("%s: %s (previous file kept as %s)" % (what, site, os.path.basename(backup)))
     print("caddy: %s" % subprocess.run(["systemctl", "is-active", SERVICE], capture_output=True, text=True).stdout.strip())
 

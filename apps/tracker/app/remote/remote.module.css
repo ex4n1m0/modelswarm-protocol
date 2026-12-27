@@ -1,0 +1,324 @@
+/* /remote — flat and minimal, in the site's own colors (app/globals.css's
+   tokens). Every rule of this page is here: the page writes no inline style,
+   so its Content-Security-Policy needs no style but this site's. The sign-in
+   and "cannot continue" cards are the account pages' own classes. */
+
+.card {
+  width: min(92vw, 460px);
+}
+
+.plain {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: var(--text-2);
+}
+
+.alert {
+  margin: 0;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: #e07a7a;
+}
+
+.wide {
+  width: 100%;
+  border: 0;
+}
+
+/* The account pages' own button, while it cannot be pressed: in the panes'
+   actions and on the cards' wide ones. (A CSS module refuses a rule with
+   no local class, so each selector names one of this page's.) */
+.actions :global(.btn):disabled,
+.wide:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* ---------------------------------------------------------- the shell */
+
+.shell {
+  display: grid;
+  grid-template-columns: 15.5rem minmax(0, 1fr);
+  height: 100vh;
+  height: 100dvh;
+  background: var(--bg);
+  color: var(--text);
+}
+
+.rail {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.9rem 0.7rem;
+  overflow-y: auto;
+  background: var(--surface);
+  border-right: 1px solid var(--border-soft);
+  font-size: inherit;
+}
+
+.tile {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.55rem 0.7rem;
+  text-align: left;
+  color: var(--text-2);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.92rem;
+  cursor: pointer;
+}
+
+.tile:hover {
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.tile:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 2px;
+}
+
+.picked {
+  color: var(--text);
+  background: var(--surface-2);
+  border-color: var(--border);
+}
+
+.dot {
+  flex: none;
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+}
+
+.on {
+  background: var(--ok);
+}
+
+.off {
+  background: var(--text-3);
+  opacity: 0.6;
+}
+
+.spacer {
+  flex: 1;
+}
+
+.signout {
+  font-size: 0.8rem;
+}
+
+.main {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
+.problem {
+  margin: 0;
+  padding: 0.5rem 1.1rem;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: #e07a7a;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border-soft);
+}
+
+/* ------------------------------------------------------------ a pane */
+
+.pane {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-height: 0;
+  padding: 0;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.pane:last-child {
+  border-bottom: 0;
+}
+
+.head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.3rem 0.9rem;
+  padding: 0.7rem 1.1rem 0.45rem;
+}
+
+/* The head's buttons, as the app's panes carry them: Clear, then Stop. */
+.headButtons {
+  display: flex;
+  gap: 0.4rem;
+  margin-left: auto;
+  align-self: center;
+}
+
+.headButtons :global(.btn) {
+  padding: 0.25rem 0.6rem;
+  font-size: 0.8rem;
+}
+
+.title {
+  display: block;
+  margin: 0;
+  color: var(--text);
+  font-family: inherit;
+  font-size: 0.95rem;
+  font-weight: 650;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.title::after {
+  content: none;
+}
+
+.note {
+  font-size: 0.8rem;
+  color: var(--text-3);
+}
+
+.empty {
+  margin: 0.4rem 0 0.6rem;
+  font-size: 0.85rem;
+  color: var(--text-3);
+}
+
+.scroll {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 0 1.1rem;
+  overflow-y: auto;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0 0 0.6rem;
+  list-style: none;
+}
+
+.line {
+  max-width: 72%;
+  padding: 0.35rem 0.65rem;
+  border-radius: 8px;
+  border: 1px solid var(--border-soft);
+  font-size: 0.93rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.you {
+  align-self: flex-end;
+  color: var(--text);
+  background: var(--surface-2);
+}
+
+.them {
+  align-self: flex-start;
+  color: var(--text-2);
+  background: var(--surface);
+}
+
+.notSent {
+  align-self: flex-end;
+  max-width: 100%;
+  color: var(--text-3);
+  font-style: italic;
+  background: transparent;
+  border: 0;
+}
+
+.who {
+  display: block;
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-style: normal;
+  letter-spacing: 0.06em;
+}
+
+.composer {
+  padding: 0.6rem 1.1rem 0.9rem;
+  background: var(--surface);
+  border-top: 1px solid var(--border-soft);
+}
+
+.box {
+  display: block;
+  width: 100%;
+  min-height: 2.6rem;
+  max-height: 12rem;
+  padding: 0.55rem 0.7rem;
+  resize: vertical;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid #31435f;
+  border-radius: 8px;
+  font: inherit;
+  font-size: 0.95rem;
+}
+
+.box:focus-visible {
+  outline: 2px solid var(--accent-2);
+  outline-offset: 1px;
+}
+
+.box:disabled {
+  opacity: 0.55;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.refusal {
+  margin: 0.5rem 0 0;
+  font-size: 0.82rem;
+  line-height: 1.5;
+  color: #e07a7a;
+}
+
+/* ------------------------------------------------------- a narrow window */
+
+@media (max-width: 720px) {
+  .shell {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+
+  .rail {
+    flex-direction: row;
+    flex-wrap: wrap;
+    padding: 0.5rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--border-soft);
+  }
+
+  .tile {
+    padding: 0.35rem 0.6rem;
+    font-size: 0.85rem;
+  }
+
+  .spacer {
+    display: none;
+  }
+
+  .line {
+    max-width: 88%;
+  }
+}

@@ -13,7 +13,10 @@
     "validate:vectors": "node scripts/validate-vectors.mjs"
   },
   "dependencies": {
+    "@noble/ciphers": "^2.5.0",
     "@noble/ed25519": "^2.3.0",
+    "@noble/hashes": "^2.5.1",
+    "hash-wasm": "^4.13.0",
     "next": "^15.3.0",
     "pg": "^8.23.1",
     "react": "^19.0.0",

@@ -2,8 +2,8 @@
 // protocol version parity across the three copies.
 
 import { describe, expect, it } from "vitest";
-import { readFileSync, readdirSync, statSync } from "node:fs";
-import { join, dirname } from "node:path";
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join, dirname, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { MSP_PROTOCOL_VERSION } from "@/lib/version";
 import { DEFAULT_RATE_LIMITS } from "@/lib/ratelimit";
@@ -56,14 +56,39 @@ describe("H2 no inference runtime in the tracker source", () => {
 });
 
 describe("D3 companion: no background timers/crons in tracker source", () => {
-  it("no setTimeout/setInterval/setImmediate anywhere in lib/app", () => {
-    // D3 targets the tracker SERVICE (no server-side background work). The
-    // landing's two client islands use none either (a scroll listener and
-    // one fetch), so nothing is exempt.
-    const offenders = [...listFiles(join(appRoot, "lib"), [".ts"]), ...listFiles(join(appRoot, "app"), [".ts", ".tsx"])].filter(
-      (file) => /\b(setTimeout|setInterval|setImmediate)\b/.test(readFileSync(file, "utf8")),
-    );
+  // D3 targets the tracker SERVICE (no server-side background work). The
+  // landing's two client islands use none either (a scroll listener and one
+  // fetch). Exactly ONE file is allowed a timer since the browser client
+  // (2026-12-27): its page, which collects its mailbox on a timed loop, as a
+  // tab must — browser code, its timer armed in an effect. The allowance is
+  // that file's NAME and nothing wider: not a directive (a "use client"
+  // module still runs on the server while it renders), not a folder.
+  const TIMER_ALLOWED = ["app/remote/page.tsx"];
+  const hasTimer = (src: string): boolean => /\b(setTimeout|setInterval|setImmediate)\b/.test(src);
+  const code = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
+  const scanned = (): string[] => [
+    ...listFiles(join(appRoot, "lib"), code),
+    ...listFiles(join(appRoot, "app"), code),
+    ...["middleware.ts", "middleware.js", "middleware.mjs", "middleware.cjs", "instrumentation.ts", "instrumentation.js"]
+      .map((name) => join(appRoot, name))
+      .filter((file) => existsSync(file)),
+  ];
+
+  it("no setTimeout/setInterval/setImmediate anywhere in lib/app, but in the one file named", () => {
+    const offenders = scanned().filter((file) => {
+      if (TIMER_ALLOWED.includes(relative(appRoot, file).split(sep).join("/"))) return false;
+      return hasTimer(readFileSync(file, "utf8"));
+    });
     expect(offenders).toEqual([]);
+  });
+
+  it("the one file allowed a timer exists, opens as browser code, and is scanned", () => {
+    const files = scanned().map((file) => relative(appRoot, file).split(sep).join("/"));
+    for (const allowed of TIMER_ALLOWED) {
+      expect(files).toContain(allowed);
+      const src = readFileSync(join(appRoot, allowed), "utf8");
+      expect(/^\s*(?:\/\/[^\n]*\n|\/\*[\s\S]*?\*\/\s*)*["']use client["']/.test(src)).toBe(true);
+    }
   });
 });
 

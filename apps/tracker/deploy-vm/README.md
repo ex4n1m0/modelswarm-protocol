@@ -91,10 +91,15 @@ it. Three rules keep that safe:
 - **The web server's config is edited only through the tool.**
   `caddy-site-block.py`, installed once as root and 755 at
   `/usr/local/sbin/caddy-site-block`, replaces or adds exactly one site
-  block, found by its site line, validates the whole config, and puts the
-  previous file back if it is not valid. Never rewrite `Caddyfile` from a
-  copy taken earlier. `vm-site-caddy.sh` uses it for this site; any other
-  site's block is a small file given to the tool.
+  block, found by its site line, validates the whole config **as the
+  service's own user**, and puts the previous file back if the config is
+  not valid or the service refuses the reload. Never rewrite `Caddyfile`
+  from a copy taken earlier. `vm-site-caddy.sh` uses it for this site; any
+  other site's block is a small file given to the tool. **The installed
+  copy must be this folder's**: a tool older than 2026-12-27 12:00 UTC
+  validates as root and leaves a refused file on disk (the first trap
+  below) — install it again with `install -o root -g root -m 755
+  caddy-site-block.py /usr/local/sbin/caddy-site-block`.
 - **A static site is plain files and no process.** `vm-static-site.sh <name>`
   unpacks `/tmp/site-<name>.tgz` into `/opt/sites/<name>` (root's, read-only
   for others), and a Caddy block with `root * /opt/sites/<name>` and
@@ -111,6 +116,19 @@ vercel api "/v5/domains/<domain>/records" --scope timedivision`.
 
 ## Traps, each found the hard way
 
+- **A block with a file log is validated as the service's user, or the
+  reload is refused.** Validating a config provisions it: the log file is
+  opened and created. Validated as root, the file came out owned by root,
+  mode 600; the service, running as `caddy`, could not open it, refused
+  the reload and went on with its old configuration — while the new file
+  stayed on disk, one the service could not have loaded at its next
+  start. Found on 2026-12-27 with this site's own access log: every site
+  still answered, and nothing said so but the service's journal. Since
+  then the tool validates as `caddy`, in the service's environment, and
+  puts the previous file back when the reload is refused. If a reload is
+  ever refused by hand: read `journalctl -u caddy --since '2 min ago'`,
+  and put the previous file back (`Caddyfile.bak-<time>`) before anything
+  else.
 - **A request's address is the site's start address.** The framework builds
   `req.url` from the address `next start` was given (`-H 127.0.0.1 -p 3211`),
   never from the caller's `Host` — with `-H`, always. Since 4cfd480 the

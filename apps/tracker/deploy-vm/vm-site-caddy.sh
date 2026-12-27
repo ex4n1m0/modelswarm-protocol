@@ -12,6 +12,12 @@
 # request's address from the address the site was STARTED on).
 # No compression on purpose: the model's answers stream, and the installer
 # is compressed already.
+#
+# The access log goes to a file of the service's own, /var/log/caddy/
+# deeparzak-site.log (10 MiB, three kept): who asked for what, for the
+# account's rate limits and for reading an incident. A block with a file log
+# needs the tool as it is since 2026-12-27 (it validates as the service's
+# user; README.md, the first trap).
 set -euo pipefail
 TOOL=/usr/local/sbin/caddy-site-block
 [ -x "$TOOL" ] || { echo "not installed: $TOOL (install deploy-vm/caddy-site-block.py there, root, 755)" >&2; exit 1; }

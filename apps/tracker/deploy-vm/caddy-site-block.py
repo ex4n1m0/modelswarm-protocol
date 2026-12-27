@@ -21,7 +21,18 @@ Usage: caddy-site-block <block-file>
   line down to its closing brace is replaced whole. A site line that is not
   in the file yet is appended at the end. The previous file is kept as
   Caddyfile.bak-<time>. The new config is validated before Caddy is asked
-  to reload, and the previous file is put back if it is not valid.
+  to reload - as the service's own user, in the service's own environment -
+  and the previous file is put back if the config is not valid OR if the
+  service refuses the reload.
+
+  Why the validation runs as the service's user (found the hard way,
+  2026-12-27): validating a config PROVISIONS it. A block with a file log
+  has its log file opened and created: validated as root, the file came out
+  owned by root, mode 600; the service, running as `caddy`, could not open
+  it and refused the reload - while the new file stayed on disk, a config
+  the service could not load at its next start. As the service's own user,
+  a log file is created the service can open, and anything the service
+  could not read fails HERE, before the file is changed for good.
 
 Structural braces are lines that END with "{" and lines that ARE "}":
 placeholders such as {host} sit inside a line and are not counted.
@@ -33,6 +44,11 @@ import sys
 import time
 
 CADDYFILE = os.environ.get("CADDYFILE", "/etc/caddy/Caddyfile")
+# The service the config belongs to, and the user it runs as: the validation
+# is that user's, so what it creates and what it may read are the service's
+# own. (Rehearsals on another machine may name others.)
+SERVICE = os.environ.get("CADDY_SITE_BLOCK_SERVICE", "caddy")
+SERVICE_USER = os.environ.get("CADDY_SITE_BLOCK_USER", "caddy")
 # For a rehearsal on a copy: CADDY_SITE_BLOCK_DRY=1 writes nothing and
 # reloads nothing, and prints what the file would become.
 DRY = os.environ.get("CADDY_SITE_BLOCK_DRY") == "1"
@@ -72,6 +88,29 @@ def find_block(lines, site):
     raise SystemExit("the block under that site line never closes: refusing to touch the file")
 
 
+def validate_as_service(text):
+    """Is this config one the service can load? Validates it as the
+    service's own user, in the service's own environment, from a copy
+    beside the real file (so an `import` of a neighbouring file still
+    finds it). Returns (ok, what the validator said)."""
+    environment = subprocess.run(["systemctl", "show", SERVICE, "--property=Environment", "--value"],
+                                 capture_output=True, text=True).stdout.split()
+    environment = [item for item in environment if "=" in item]
+    check_file = os.path.join(os.path.dirname(os.path.abspath(CADDYFILE)), ".caddy-site-block-check")
+    with open(check_file, "w", encoding="utf-8") as handle:
+        handle.write(text)
+    try:
+        # Readable by the service's user, whatever the umask asked for.
+        os.chmod(check_file, 0o644)
+        check = subprocess.run(["sudo", "-u", SERVICE_USER, "-H", "env", *environment,
+                                "caddy", "validate", "--config", check_file, "--adapter", "caddyfile"],
+                               capture_output=True, text=True)
+    finally:
+        os.remove(check_file)
+    said = (check.stderr + check.stdout).strip()
+    return check.returncode == 0, said
+
+
 def main():
     if not DRY and hasattr(os, "geteuid") and os.geteuid() != 0:
         raise SystemExit("run as root")
@@ -107,14 +146,23 @@ def main():
     with open(CADDYFILE, "w", encoding="utf-8") as handle:
         handle.write("\n".join(lines))
 
-    check = subprocess.run(["caddy", "validate", "--config", CADDYFILE, "--adapter", "caddyfile"],
-                           capture_output=True, text=True)
-    if check.returncode != 0:
+    ok, said = validate_as_service("\n".join(lines))
+    if not ok:
         shutil.copy2(backup, CADDYFILE)
-        raise SystemExit("the new config is not valid: the previous file was put back.\n" + check.stderr[-600:])
-    subprocess.run(["systemctl", "reload", "caddy"], check=True)
+        raise SystemExit("the new config is not one the service can load: the previous file was put back.\n"
+                         + said[-600:])
+    try:
+        subprocess.run(["systemctl", "reload", SERVICE], check=True, capture_output=True, text=True)
+    except subprocess.CalledProcessError as err:
+        # Refused: the server goes on with the configuration it HAD - and
+        # the file must say the same, or its next start would find nothing
+        # it can load.
+        shutil.copy2(backup, CADDYFILE)
+        raise SystemExit("the service refused the reload: the previous file was put back, and the server "
+                         "still runs the configuration it had. Its reasons:\n" + (err.stderr or "").strip()[-600:]
+                         + "\n(read them with: journalctl -u %s --since '2 min ago')" % SERVICE)
     print("%s: %s (previous file kept as %s)" % (what, site, os.path.basename(backup)))
-    print("caddy: %s" % subprocess.run(["systemctl", "is-active", "caddy"], capture_output=True, text=True).stdout.strip())
+    print("caddy: %s" % subprocess.run(["systemctl", "is-active", SERVICE], capture_output=True, text=True).stdout.strip())
 
 
 if __name__ == "__main__":

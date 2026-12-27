@@ -2,19 +2,28 @@
 //
 // `HubStore` is the single interface the hub routes talk to. Two
 // implementations, mirroring lib/store.ts's MemoryStore/PgStore split:
-//   - UpstashHubStore: plain fetch to Upstash REST (no SDK), constructed only
-//     when DM1_UPSTASH_REDIS_REST_URL + DM1_UPSTASH_REDIS_REST_TOKEN are set.
+//   - UpstashHubStore: plain fetch to a REST store that speaks the Upstash
+//     protocol (no SDK), constructed only when a complete pair of its two
+//     environment variables is set — see STORE_VARIABLES below.
 //   - MemoryHubStore:  Maps + injectable clock, used ONLY via explicit test
 //     injection (setHubStore). Production FAILS CLOSED with 503 when the env
 //     vars are absent (matching the reference) — never a silent memory serve.
 //
+// WHERE IT RUNS. Until 2026-12-27 the store was a Redis hosted by Upstash,
+// whose free allowance of 500,000 commands a month ran out before the month
+// did. It is now the account owner's own service (services/hub-store of this
+// repository: a Redis on the owner's VM behind HTTPS), which answers the same
+// protocol, so this class did not change. The Upstash pair stays as the
+// fallback it was, and the choice between them is a pair of variables.
+//
 // UNIVERSE ISOLATION (D4): this hub is a SEPARATE universe from
 // onlyhumans.deepflux.space. Two independent layers keep them apart:
-//   1. DEDICATED env vars (DM1_UPSTASH_REDIS_REST_URL / _TOKEN) — the tracker
-//      never reads the reference's UPSTASH_REDIS_REST_URL / _TOKEN.
-//   2. A `dm1:` prefix on EVERY key — even if both pointed at one Upstash
+//   1. DEDICATED env vars (DM1_HUB_STORE_* / DM1_UPSTASH_REDIS_REST_*) — the
+//      tracker never reads the reference's UPSTASH_REDIS_REST_URL / _TOKEN.
+//   2. A `dm1:` prefix on EVERY key — even if both pointed at one store
 //      instance, dm1:peer:/room:/inbox:/presence never collide with the
-//      reference's bare peer:/room:/inbox:/presence keyspace.
+//      reference's bare peer:/room:/inbox:/presence keyspace. The owner's
+//      service serves no key outside dm1:.
 //
 // OPAQUE-RECORD INVARIANT: records are stored VERBATIM (JSON.stringify of the
 // validated body) and returned verbatim. PUBLIC-signature + key→id verification
@@ -66,6 +75,8 @@ export interface HubStore {
 
 interface UpstashResult {
   result?: unknown;
+  /** Present when this one command of a pipeline was refused by the store. */
+  error?: string;
 }
 
 export class UpstashHubStore implements HubStore {
@@ -74,8 +85,31 @@ export class UpstashHubStore implements HubStore {
     url: string,
     private token: string,
     private clock: () => number = Date.now,
+    /**
+     * How a single command travels. "path": in the URL — the form this
+     * class has always used, and Upstash's own. "body": `POST /<command>`
+     * with the arguments as a JSON array. The owner's store asks for this
+     * one: a server that accepts very long URLs from strangers can be made
+     * to spend its memory before it has checked anybody's token, and a
+     * registration's address list makes a long URL. A body is read only
+     * after the token is checked.
+     */
+    private form: "path" | "body" = "path",
   ) {
     this.url = url.replace(/\/$/, "");
+  }
+
+  private headers(): Record<string, string> {
+    return { Authorization: `Bearer ${this.token}` };
+  }
+
+  /** `POST /<command>` with the arguments as a JSON array in the body. */
+  private async post(command: string, args: string[]): Promise<Response> {
+    return fetch(`${this.url}/${command}`, {
+      method: "POST",
+      headers: { ...this.headers(), "Content-Type": "application/json" },
+      body: JSON.stringify(args),
+    });
   }
 
   private key(suffix: string): string {
@@ -83,32 +117,52 @@ export class UpstashHubStore implements HubStore {
   }
 
   private async set(key: string, value: string, opts: { ex: number; nx?: boolean }): Promise<boolean> {
-    let u = `${this.url}/set/${encodeURIComponent(key)}/${encodeURIComponent(value)}?EX=${opts.ex}`;
-    if (opts.nx) u += "&NX";
-    const r = await fetch(u, { headers: { Authorization: `Bearer ${this.token}` } });
+    let r: Response;
+    if (this.form === "body") {
+      r = await this.post("set", [key, value, "EX", String(opts.ex), ...(opts.nx ? ["NX"] : [])]);
+    } else {
+      let u = `${this.url}/set/${encodeURIComponent(key)}/${encodeURIComponent(value)}?EX=${opts.ex}`;
+      if (opts.nx) u += "&NX";
+      r = await fetch(u, { headers: this.headers() });
+    }
     if (!r.ok) throw new Error(`upstash set ${r.status}: ${await r.text()}`);
     const j = (await r.json()) as UpstashResult;
     return j.result === "OK"; // null when NX refused
   }
 
   private async get(key: string): Promise<string | null> {
-    const r = await fetch(`${this.url}/get/${encodeURIComponent(key)}`, {
-      headers: { Authorization: `Bearer ${this.token}` },
-    });
+    const r =
+      this.form === "body"
+        ? await this.post("get", [key])
+        : await fetch(`${this.url}/get/${encodeURIComponent(key)}`, { headers: this.headers() });
     if (!r.ok) throw new Error(`upstash get ${r.status}: ${await r.text()}`);
     const j = (await r.json()) as UpstashResult;
     return typeof j.result === "string" ? j.result : null;
   }
 
+  /**
+   * Run a pipeline. Every command in it must have succeeded: an answer that
+   * carries an `{error}` for one of them is thrown — naming that command,
+   * never its arguments — so the caller reports a failure instead of
+   * believing a write that did not happen. (The store answers 200 with such
+   * an element when Redis refuses one command, for want of memory; the mail
+   * then stays with its sender, who tries again.)
+   */
   private async pipe(commands: unknown[][]): Promise<UpstashResult[]> {
     const r = await fetch(`${this.url}/pipeline`, {
       method: "POST",
-      headers: { Authorization: `Bearer ${this.token}`, "Content-Type": "application/json" },
+      headers: { ...this.headers(), "Content-Type": "application/json" },
       body: JSON.stringify(commands),
     });
     if (!r.ok) throw new Error(`upstash pipe ${r.status}: ${await r.text()}`);
     const j = (await r.json()) as unknown;
     if (!Array.isArray(j)) throw new Error("upstash pipe: unexpected body");
+    for (const [i, element] of j.entries()) {
+      if (element !== null && typeof element === "object" && "error" in element) {
+        const name = Array.isArray(commands[i]) ? String(commands[i][0]) : "?";
+        throw new Error(`upstash pipe: ${name} failed: ${String(element.error).slice(0, 200)}`);
+      }
+    }
     return j as UpstashResult[];
   }
 
@@ -139,11 +193,18 @@ export class UpstashHubStore implements HubStore {
   }
 
   async drainInbox(peerId: string): Promise<HubMailItem[]> {
-    const out = await this.pipe([
-      ["lrange", this.key(`inbox:${peerId}`), "0", "-1"],
-      ["del", this.key(`inbox:${peerId}`)],
-    ]);
-    const raw = out[0]?.result;
+    const box = this.key(`inbox:${peerId}`);
+    // With the owner's store one command empties the box, so nothing pushed
+    // between the reading and the clearing is lost: LMPOP answers
+    // [key, items], or null when the box is empty. Upstash's pipeline runs
+    // its commands one after another, so there the two stay as they were.
+    let raw: unknown;
+    if (this.form === "body") {
+      const popped = (await this.pipe([["lmpop", "1", box, "LEFT", "COUNT", String(HUB_INBOX_MAX_PER_BOX)]]))[0]?.result;
+      raw = Array.isArray(popped) ? popped[1] : null;
+    } else {
+      raw = (await this.pipe([["lrange", box, "0", "-1"], ["del", box]]))[0]?.result;
+    }
     if (!Array.isArray(raw)) return [];
     return raw
       .map((s) => parseRecord<HubMailItem>(typeof s === "string" ? s : null))
@@ -260,9 +321,10 @@ export class MemoryHubStore implements HubStore {
 // ---------------------------------------------------------------------------
 // Factory + test injection point (mirrors store.ts getStore / context init).
 
-/** No injected store and DM1_UPSTASH_* absent. Routes map this to 503 (fail
- *  closed) so production never silently serves from memory; the reference 503s
- *  the same way. Tests inject MemoryHubStore explicitly via setHubStore. */
+/** No injected store and no complete pair of the store's variables. Routes map
+ *  this to 503 (fail closed) so production never silently serves from memory;
+ *  the reference 503s the same way. Tests inject MemoryHubStore explicitly via
+ *  setHubStore. */
 export class HubNotConfiguredError extends Error {
   constructor() {
     super("hub storage not configured");
@@ -272,16 +334,44 @@ export class HubNotConfiguredError extends Error {
 
 let singleton: HubStore | null = null;
 
+/**
+ * The store's variables, in order of preference: the first pair that is set
+ * completely names the store. The owner's own service speaks the same
+ * protocol as Upstash, so both go through the one class.
+ *   - DM1_HUB_STORE_URL / DM1_HUB_STORE_TOKEN — the owner's own store
+ *     (services/hub-store), since 2026-12-27.
+ *   - DM1_UPSTASH_REDIS_REST_URL / DM1_UPSTASH_REDIS_REST_TOKEN — Upstash,
+ *     the store before that.
+ * A half-set pair names nothing: one store's address with the other's token
+ * would only be refused (401) by every request.
+ */
+export const HUB_STORE_VARIABLES: ReadonlyArray<readonly [url: string, token: string, form: "path" | "body"]> = [
+  ["DM1_HUB_STORE_URL", "DM1_HUB_STORE_TOKEN", "body"],
+  ["DM1_UPSTASH_REDIS_REST_URL", "DM1_UPSTASH_REDIS_REST_TOKEN", "path"],
+];
+
+/** The address, token and form the variables name, or null when none is set completely. */
+export function hubStoreEnv(
+  env: Record<string, string | undefined> = process.env,
+): { url: string; token: string; form: "path" | "body" } | null {
+  for (const [urlName, tokenName, form] of HUB_STORE_VARIABLES) {
+    const url = env[urlName];
+    const token = env[tokenName];
+    if (url && token) return { url, token, form };
+  }
+  return null;
+}
+
 /** Env-driven hub store. The injectable clock keeps TTL row-aging coherent
  *  with the route context clock (never Date.now() directly in routes). An
- *  explicitly injected store (tests) wins; otherwise Upstash when configured;
- *  otherwise throws HubNotConfiguredError (NOT a memory fallback). */
+ *  explicitly injected store (tests) wins; otherwise the REST store that
+ *  HUB_STORE_VARIABLES names (see hubStoreEnv); otherwise throws
+ *  HubNotConfiguredError (NOT a memory fallback). */
 export function getHubStore(clock: () => number = Date.now): HubStore {
   if (singleton) return singleton;
-  const url = process.env.DM1_UPSTASH_REDIS_REST_URL;
-  const token = process.env.DM1_UPSTASH_REDIS_REST_TOKEN;
-  if (url && token) {
-    singleton = new UpstashHubStore(url, token, clock);
+  const named = hubStoreEnv();
+  if (named) {
+    singleton = new UpstashHubStore(named.url, named.token, clock, named.form);
     return singleton;
   }
   throw new HubNotConfiguredError();

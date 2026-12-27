@@ -1,0 +1,50 @@
+[Unit]
+Description=Deeparzak chat mailbox store (a local Redis behind HTTPS, for the account server's hub routes)
+Documentation=file:///opt/hub-store/README.md
+After=network.target redis-server.service
+Wants=redis-server.service
+
+[Service]
+Type=simple
+User=hubstore
+Group=hubstore
+EnvironmentFile=/etc/hub-store/env
+# Node's own limit on a request's head (16 KiB) stays: nothing a stranger
+# sends before a token is checked may cost much. The account server sends
+# what is longer as a body, which is read only afterwards.
+ExecStart=/usr/bin/node /opt/hub-store/server.js
+Restart=always
+RestartSec=2
+# A missing or unsafe setting makes the program exit with 2 at once, with a
+# message in the journal; restarting that every two seconds would only hide it.
+RestartPreventExitStatus=2
+UMask=0077
+
+# The service reads its program and its environment file, writes nothing, and
+# talks to this machine's Redis and to Caddy on the loopback interface.
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+RestrictRealtime=true
+LockPersonality=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+# A call outside that list is refused to the program (EPERM) rather than
+# killing it. Node asks the kernel for a memory-protection key when it
+# starts and goes on without one when the answer is no; with the default —
+# the process killed with SIGSYS — this service died at once, every time
+# (found live on 2026-12-27, syscall 330 pkey_alloc).
+SystemCallErrorNumber=EPERM
+# A ceiling, not a reservation: the service idles at about 20 MB.
+MemoryMax=256M
+
+[Install]
+WantedBy=multi-user.target

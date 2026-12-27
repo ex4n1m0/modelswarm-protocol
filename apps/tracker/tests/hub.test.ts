@@ -24,7 +24,7 @@ import * as inboxRoute from "@/app/api/hub/inbox/route";
 import * as inboxDrainRoute from "@/app/api/hub/inbox/[peerId]/route";
 import * as presenceRoute from "@/app/api/hub/presence/route";
 import { base64UrlEncode, derivePeerId, publicKeyOf } from "@/lib/crypto";
-import { MemoryHubStore, UpstashHubStore, setHubStore } from "@/lib/hub-store";
+import { HUB_STORE_VARIABLES, MemoryHubStore, UpstashHubStore, setHubStore } from "@/lib/hub-store";
 import { HUB_INBOX_BATCH_MAX, HUB_INBOX_MAX_BODY_BYTES } from "@/lib/hub-schemas";
 import type { HubMailItem, HubRegistration, HubRoomHost } from "@/lib/hub-schemas";
 import { makeRig } from "./helpers";
@@ -412,10 +412,11 @@ describe("hub self-hosted hardening", () => {
   });
 
   it("fails closed with 503 when hub storage is unconfigured (no silent memory serve)", async () => {
-    const prevUrl = process.env.DM1_UPSTASH_REDIS_REST_URL;
-    const prevTok = process.env.DM1_UPSTASH_REDIS_REST_TOKEN;
-    delete process.env.DM1_UPSTASH_REDIS_REST_URL;
-    delete process.env.DM1_UPSTASH_REDIS_REST_TOKEN;
+    // Every pair the store can be named by — a machine that carries one must
+    // not have this test reach a real store.
+    const names = HUB_STORE_VARIABLES.flat();
+    const saved = names.map((name) => [name, process.env[name]] as const);
+    names.forEach((name) => delete process.env[name]);
     setHubStore(null); // remove the injected test store -> production path
     try {
       const reg = await regRoute.PUT(req("PUT", "/api/hub/reg", regRecord(ID_A)));
@@ -425,8 +426,10 @@ describe("hub self-hosted hardening", () => {
       expect(lookup.status).toBe(503);
       expect(lookup.headers.get("cache-control")).toBe("no-store");
     } finally {
-      if (prevUrl !== undefined) process.env.DM1_UPSTASH_REDIS_REST_URL = prevUrl;
-      if (prevTok !== undefined) process.env.DM1_UPSTASH_REDIS_REST_TOKEN = prevTok;
+      for (const [name, value] of saved) {
+        if (value === undefined) delete process.env[name];
+        else process.env[name] = value;
+      }
     }
   });
 });

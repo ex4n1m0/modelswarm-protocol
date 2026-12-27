@@ -193,10 +193,13 @@ export const TIMING = {
    *  mailbox round fell just so put nothing off the last Join — "refused"
    *  for a browser that was listed all along. */
   joinSendsMax: 24,
-  /** After the last Join, as long as the worst-case mail round trip
-   *  (net.rs: "the worst-case mail round trip is ~80 s" — a computer empties
-   *  its mailbox every 60 s) is left for the host's answer before "refused". */
-  joinAnswerMs: 90_000,
+  /** After the last Join, as long as the worst case leaves for the host's
+   *  answer before "refused": a computer on its slow round takes the Join up
+   *  to 65 s later (its mailbox every 60 s, and a tick after that), and an
+   *  idle tab reads the answer up to 30 s after that — about 96 s, measured
+   *  by the second review (ninety covered a healthy start only, and said
+   *  "refused" for six seconds of a listed browser). */
+  joinAnswerMs: 120_000,
   /** One push per so often, and no more than so many a minute (the hub
    *  throttles a sender to 15 a minute). */
   pushGapMs: 4_000,
@@ -1085,8 +1088,8 @@ export class RemoteNode {
     this.changed();
   }
 
-  /** The Join of the moment, when it is due: every 5 s, twelve times at the
-   *  most; after the last, the host keeps an answer's time to seat. A host
+  /** The Join of the moment, when it is due: every 5 s, twenty-four times at
+   *  the most; after the last, the host keeps an answer's time to seat. A host
    *  that answered "room-sealed" is not asked again — for five minutes:
    *  sealed rooms die with their hosts and are founded again, and the
    *  asking starts over from the start (net.rs). */

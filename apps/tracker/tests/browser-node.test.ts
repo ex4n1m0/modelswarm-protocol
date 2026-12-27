@@ -606,10 +606,10 @@ describe("the browser's node on the mailbox — the paces it keeps", () => {
     // Two minutes of sends: two whole reads of a computer's list (one every 60 s since 0.22.0).
     await w.run(55_000);
     expect(w.hub.pushes).toHaveLength(24); // t = 115 s: the last went now
-    await w.run(89_000);
-    expect(view(w).phase).toBe("joining"); // t = 204 s: one second short of the answer's time
+    await w.run(119_000);
+    expect(view(w).phase).toBe("joining"); // t = 234 s: one second short of the answer's time
     await w.run(1_000);
-    expect(view(w).phase).toBe("refused"); // t = 205 s: 115 s + 90 s
+    expect(view(w).phase).toBe("refused"); // t = 235 s: 115 s + 120 s
     await w.run(120_000);
     expect(w.hub.pushes).toHaveLength(24);
   });
@@ -634,10 +634,10 @@ describe("the browser's node on the mailbox — the paces it keeps", () => {
     w.alpha.mail(w.hub, w.browser.peerId, { Error: { message: JOIN_REFUSED } }, w.now());
     await w.run(8_000);
     expect(view(w)).toMatchObject({ phase: "joining", joinAnswer: JOIN_REFUSED });
-    await w.run(196_000);
-    expect(view(w)).toMatchObject({ phase: "joining", joinAnswer: JOIN_REFUSED }); // t = 204 s
+    await w.run(226_000);
+    expect(view(w)).toMatchObject({ phase: "joining", joinAnswer: JOIN_REFUSED }); // t = 234 s
     await w.run(1_000);
-    expect(view(w)).toMatchObject({ phase: "refused", joinAnswer: JOIN_REFUSED }); // t = 205 s
+    expect(view(w)).toMatchObject({ phase: "refused", joinAnswer: JOIN_REFUSED }); // t = 235 s
     expect(ofKind(w.hub.sent(), "Join")).toHaveLength(24);
   });
 
@@ -653,7 +653,7 @@ describe("the browser's node on the mailbox — the paces it keeps", () => {
 
   it("'refused' is not the end: the person can have the host asked again from the start", async () => {
     const w = world();
-    await w.run(206_000); // 24 sends to 115 s, then the answer's 90 s
+    await w.run(236_000); // 24 sends to 115 s, then the answer's 120 s
     expect(view(w).phase).toBe("refused");
     w.node.retryJoin();
     expect(view(w)).toMatchObject({ phase: "joining", joinAnswer: "" });
@@ -2300,7 +2300,7 @@ describe("the pane choice (lib/browser/draw `panesFor`) — by the machine, neve
 
   it("every send, stop and ask-again tells the page it acted — once, after the node took it", async () => {
     const w = world();
-    await w.run(206_000); // the host never answers: "refused" (24 sends to 115 s, then 90 s) — the room's button is offered
+    await w.run(236_000); // the host never answers: "refused" (24 sends to 115 s, then 120 s) — the room's button is offered
     expect(view(w).phase).toBe("refused");
     let acted = 0;
     const onActed = (): void => void acted++;

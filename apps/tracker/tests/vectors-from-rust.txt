@@ -1,0 +1,75 @@
+# vectors-from-rust.txt — known-answer vectors of onlyhumans-core (the v1.2.0 pin, DeepMulti deviation 12) for the browser client's tests.
+# Made 2026-12-27 by:  cargo test -p onlyhumans_core --test vectors -- --nocapture   (the_browser_client_s_vectors: 1 passed)
+# One 'VECTOR <name> = <value>' line each. Seeds and stamps are fixed, and every line is checked inside
+# that test by the function that reads it back. '#' lines say what is not reproducible.
+VECTOR ts_ms = 1800000000000
+VECTOR seed_a_hex = 000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f
+VECTOR seed_b_hex = 202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f
+VECTOR peer_a = 12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB
+VECTOR peer_a_public_key_raw_b64 = A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg
+VECTOR peer_a_public_key_b64 = CAESIAOhB7_zzhC-HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4
+VECTOR peer_b = 12D3KooWCd3eX8r5ihRvzK7P1yPq5aakaBJhG5GNj18YTztPhoCa
+VECTOR peer_b_public_key_raw_b64 = Kay64UG8yvCyLhqU000LxzYeUm0L_hLIl5S8kyKWbdc
+VECTOR peer_b_public_key_b64 = CAESICmsuuFBvMrwsi4alNNNC8c2HlJtC_4SyJeUvJMilm3X
+VECTOR account_key_hex = e62b8172cc6c15971169e4c823b8d72d0080bffb43d751fa26eeca5c3bd6bc1c
+VECTOR account_room_word = deeparzak
+VECTOR account_effective_gk_hex = 6c498d09b875315bdd0449b7c95b70aa2ed4903f16d8967560caee2b1a20ba0e
+VECTOR account_room_hex = ad5e4088e5e287fafde30a58e9515097
+VECTOR dm_hex_a_b = e8d361934b4b1d59876e64c8c5273e4f
+VECTOR join_nonce_hex = 000102030405060708090a0b0c0d0e0f
+VECTOR join_nonce_b64 = AAECAwQFBgcICQoLDA0ODw
+VECTOR join_proof_b64 = Qofo2tRZGIyIcB_SefLiQFbzZyyZNcRS2F4M2fc_s0E
+VECTOR join_voucher_message = OH1-join-voucher-v1|ad5e4088e5e287fafde30a58e9515097|12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB|AAECAwQFBgcICQoLDA0ODw
+VECTOR join_voucher_device_pub_key_b64 = A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg
+VECTOR join_voucher_sig_b64 = zUMZkubo3v29FfIOPT9Z0z8Dsr9MWLpSFYKghZIZDwv-wcyMvijLXO4YizXjzH4gnpKGWEjQ5EHC6OEaARg5AQ
+VECTOR join_envelope_json = {"Join":{"room_id_hex":"ad5e4088e5e287fafde30a58e9515097","guest_id":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","guest_nonce_b64":"AAECAwQFBgcICQoLDA0ODw","guest_proof_b64":"Qofo2tRZGIyIcB_SefLiQFbzZyyZNcRS2F4M2fc_s0E","name":"alice (browser)","voucher":{"device_pub_key_b64":"A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg","sig_b64":"zUMZkubo3v29FfIOPT9Z0z8Dsr9MWLpSFYKghZIZDwv-wcyMvijLXO4YizXjzH4gnpKGWEjQ5EHC6OEaARg5AQ"}}}
+VECTOR join_envelope_json_no_voucher = {"Join":{"room_id_hex":"ad5e4088e5e287fafde30a58e9515097","guest_id":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","guest_nonce_b64":"AAECAwQFBgcICQoLDA0ODw","guest_proof_b64":"Qofo2tRZGIyIcB_SefLiQFbzZyyZNcRS2F4M2fc_s0E","name":"alice (browser)","voucher":null}}
+VECTOR frame_json = {"room_id_hex":"ad5e4088e5e287fafde30a58e9515097","epoch":1,"sender":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","seq":5,"nonce_b64":"AAAA","ct_b64":"BBBB"}
+VECTOR envelope_members_json = {"Members":{"frame":{"room_id_hex":"ad5e4088e5e287fafde30a58e9515097","epoch":1,"sender":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","seq":5,"nonce_b64":"AAAA","ct_b64":"BBBB"}}}
+VECTOR envelope_chat_json = {"Chat":{"frame":{"room_id_hex":"ad5e4088e5e287fafde30a58e9515097","epoch":1,"sender":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","seq":5,"nonce_b64":"AAAA","ct_b64":"BBBB"}}}
+VECTOR envelope_rotate_json = {"Rotate":{"frame":{"room_id_hex":"ad5e4088e5e287fafde30a58e9515097","epoch":1,"sender":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","seq":5,"nonce_b64":"AAAA","ct_b64":"BBBB"}}}
+VECTOR envelope_clear_json = {"Clear":{"frame":{"room_id_hex":"ad5e4088e5e287fafde30a58e9515097","epoch":1,"sender":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","seq":5,"nonce_b64":"AAAA","ct_b64":"BBBB"}}}
+VECTOR envelope_leave_json = {"Leave":{"room_id_hex":"ad5e4088e5e287fafde30a58e9515097"}}
+VECTOR envelope_ack_json = "Ack"
+VECTOR envelope_ack_bare_string_is_read = true
+VECTOR envelope_ack_null_form_is_read = true
+VECTOR envelope_ack_empty_object_form_is_read = false
+VECTOR envelope_error_json = {"Error":{"message":"join refused"}}
+VECTOR envelope_unknown_room_json = {"Error":{"message":"unknown-room:e8d361934b4b1d59876e64c8c5273e4f"}}
+VECTOR key_delivery_room_key_hex = 3f8792bca41ff730ac2becf6fb325aa216d405d727ae2715984196c7ee63d389
+VECTOR envelope_key_delivery_json = {"KeyDelivery":{"room_id_hex":"ad5e4088e5e287fafde30a58e9515097","epoch":1,"key_ct_b64":"EtNrRkP6WxkEoWHLDqQfVMdtZ4PVB9btvsT6fe6jrZ7MNUBb562WzxlFIt2jy8na","members":[{"peer":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","name":"alice (browser)"},{"peer":"12D3KooWCd3eX8r5ihRvzK7P1yPq5aakaBJhG5GNj18YTztPhoCa","name":"bob"}]}}
+VECTOR dm_key_hex = 4feaa74d46166e86fd0a4e45dcfb2e19e5bd7a24291bcb9e764f0fb224fd6bde
+VECTOR envelope_dm_invite_json = {"DmInvite":{"room_id_hex":"e8d361934b4b1d59876e64c8c5273e4f","key_ct_b64":"aL-hSavJHKSBtGzUEu1mFRyDMbxnFhP6_AEVDoQKOK8vBw05hEjoooaa7j6KXbqF"}}
+VECTOR rotation_secret_json = {"room_id_hex":"ad5e4088e5e287fafde30a58e9515097","next_epoch":2,"next_key_b64":"-xJoKy8qQjCUcIf0J9M6VnxGoRWFszZeSU8m2--kauA"}
+VECTOR rotation_frame_sender = 12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB
+VECTOR rotation_frame_seq = 900
+VECTOR envelope_rotate_to_epoch_2_json = {"Rotate":{"frame":{"room_id_hex":"ad5e4088e5e287fafde30a58e9515097","epoch":1,"sender":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","seq":900,"nonce_b64":"5n5QG9KPm8Pu2jVYZiLjwIUc5tHr8Wby","ct_b64":"MpO1vGzc1cA3YP4j-z4LIaJ4RNnWMW0JJT5lr5r1ipoDdsZkP8f51_lN4ww9huIRC3ze-DlMUbS3VPf764go44C6pDF5gcThNRXcMFeWglZEkxNSn_dB9tktXxGoiSC9M2sVp5WgP3zAQFGKdn_OPwmVdd5HTgFXglewjfRgDzZ8ZXzXP5dnU-H51efybV_BeGa3FihXN0x6Yt86YyKSkScPmC9ccKi2BGHdAV7Y8HQ0AWlc0VXyWSdE3aJD9x0ru-KsEoDU3I6eaNNeeTBWUOElnjIGFcSseJAoxL_YtLKbV-VAYjUwoU7mpnLWX1shv6vdwYDoBvxVlba4Gt132jq4dKhvsuFwesJPcKjffbs"}}}
+VECTOR epoch2_frame_seq = 901
+VECTOR epoch2_frame_json = {"room_id_hex":"ad5e4088e5e287fafde30a58e9515097","epoch":2,"sender":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","seq":901,"nonce_b64":"s3ffS-V61WW6TtSJtKZTYvHwCplI63w9","ct_b64":"wLKr3OomcpkWsXFF5aM2AHeUR0oWrf0PAPhx6ylMKaFtynlQ__OieG7JL5pyINhuVsUJM13S7S5Lcj2p5Jp81uGSeizymwH7H4AxPFOfxl7kIvM3_gjeNG09ANGP9eyDbhPbLY_Myzp9LikeQ2slPe_yv-OlhN0SDWw12-1Q4EZRT4Vt9AlkrFcpthGrNhBu7_BH6Rj_8qWP5ZwOLaBFtHwFPep9QXFcO2-OmHepKSJimmT86RklWYA6Dv83L0cDWrCOWNwpOzks_j6NIqVdHtNYfyUby06hLmjoX3K69AtPuoY5gKBgRDtwsaWuRryHoGG_ReZYl8OLVkQGTQz-YvPmibjeskwl9AH2UhUztdM"}
+VECTOR epoch2_plaintext_len = 200
+VECTOR epoch2_plaintext_hex = 030a11181f262d343b424950575e656c737a81888f969da4abb2b9c0c7ced5dce3eaf1f8ff060d141b222930373e454c535a61686f767d848b9299a0a7aeb5bcc3cad1d8dfe6edf4fb020910171e252c333a41484f565d646b727980878e959ca3aab1b8bfc6cdd4dbe2e9f0f7fe050c131a21282f363d444b525960676e757c838a91989fa6adb4bbc2c9d0d7dee5ecf3fa01080f161d242b323940474e555c636a71787f868d949ba2a9b0b7bec5ccd3dae1e8eff6fd040b121920272e353c434a51585f666d74
+VECTOR epoch2_ct_bytes = 272
+VECTOR epoch2_ct_b64_len = 363
+# envelope_rotate_to_epoch_2_json and epoch2_frame_json are NOT reproducible: rooms.rs seals every
+# frame with a random nonce, so nonce_b64 and ct_b64 differ on every run. They are right to OPEN: the
+# rotation with key_delivery_room_key_hex (epoch 1), then the epoch-2 frame with the key named in
+# rotation_secret_json — which is what a test should do with them. Every other line is fixed.
+VECTOR room_host_peer_id = 12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB
+VECTOR room_host_public_key_b64 = CAESIAOhB7_zzhC-HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4
+VECTOR browser_own_message = DeepMulti-browser-own-v1|12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB|ad5e4088e5e287fafde30a58e9515097|1800000000000
+VECTOR browser_own_sig_b64 = cOnKe6Axjxa_wMfmcbN6te3hbl_w5u4DRhQX7K3CKDgWWL0lnmzoy3sl_ORqiv2uAn-TQmKJDeSLS_Ff6gRFBA
+VECTOR mail_canonical = OH1-mail-v1|12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB|12D3KooWCd3eX8r5ihRvzK7P1yPq5aakaBJhG5GNj18YTztPhoCa|1800000000000|{"Leave":{"room_id_hex":"ad5e4088e5e287fafde30a58e9515097"}}
+VECTOR mail_env_json = {"Leave":{"room_id_hex":"ad5e4088e5e287fafde30a58e9515097"}}
+VECTOR mail_sig_b64 = wLalbqI4sNgif_rPBAmXxPTIiZh4Sk1A2tZppJQ6C-FE3lovrHCO847bEQlcrcPJshBpYK83U4bWbZPj7DC2Bg
+VECTOR mail_item_json = {"to":"12D3KooWCd3eX8r5ihRvzK7P1yPq5aakaBJhG5GNj18YTztPhoCa","from":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","public_key_b64":"CAESIAOhB7_zzhC-HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4","env_json":"{\"Leave\":{\"room_id_hex\":\"ad5e4088e5e287fafde30a58e9515097\"}}","ts_ms":1800000000000,"sig_b64":"wLalbqI4sNgif_rPBAmXxPTIiZh4Sk1A2tZppJQ6C-FE3lovrHCO847bEQlcrcPJshBpYK83U4bWbZPj7DC2Bg"}
+VECTOR mail_push_body_json = {"items":[{"env_json":"{\"Leave\":{\"room_id_hex\":\"ad5e4088e5e287fafde30a58e9515097\"}}","from":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","public_key_b64":"CAESIAOhB7_zzhC-HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4","sig_b64":"wLalbqI4sNgif_rPBAmXxPTIiZh4Sk1A2tZppJQ6C-FE3lovrHCO847bEQlcrcPJshBpYK83U4bWbZPj7DC2Bg","to":"12D3KooWCd3eX8r5ihRvzK7P1yPq5aakaBJhG5GNj18YTztPhoCa","ts_ms":1800000000000}]}
+VECTOR reg_canonical = OH1-reg|12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB|CAESIAOhB7_zzhC-HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4||1800000000000
+VECTOR reg_sig_b64 = sY9_cINBm8Q0gJd1OzJIkw7eqDVBlWc97XhOQid7z47pJYqOxUB3AXRto5n6r2htKbAn8bNd_UB6xF9KnZAiCA
+VECTOR reg_body_json = {"peer_id":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","public_key_b64":"CAESIAOhB7_zzhC-HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4","addrs":[],"ts_ms":1800000000000,"sig_b64":"sY9_cINBm8Q0gJd1OzJIkw7eqDVBlWc97XhOQid7z47pJYqOxUB3AXRto5n6r2htKbAn8bNd_UB6xF9KnZAiCA"}
+VECTOR reg_canonical_two_addrs = OH1-reg|12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB|CAESIAOhB7_zzhC-HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4|/ip4/203.0.113.7/udp/443/quic-v1,/ip4/203.0.113.7/tcp/443|1800000000000
+VECTOR room_canonical = OH1-room|ad5e4088e5e287fafde30a58e9515097|12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB|CAESIAOhB7_zzhC-HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4|1800000000000
+VECTOR room_sig_b64 = 9hhmDqoHQHbjOqKwZMkMCAAdJ2ncsynbodCnnqGRJlgfh9lY4Rqdo5yoraeHum6jmOteuHNdLawz7QQo6NsBBg
+VECTOR room_record_body_json = {"room_id":"ad5e4088e5e287fafde30a58e9515097","host_peer_id":"12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB","host_public_key_b64":"CAESIAOhB7_zzhC-HXDdGOdLwJln5NYwm6UNXx3chmQSVTG4","ts_ms":1800000000000,"sig_b64":"9hhmDqoHQHbjOqKwZMkMCAAdJ2ncsynbodCnnqGRJlgfh9lY4Rqdo5yoraeHum6jmOteuHNdLawz7QQo6NsBBg"}
+VECTOR drain_canonical = OH1-drain-v1|12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB|1800000000000
+VECTOR drain_sig_b64 = 3zjVqNsY8FhkNqaw2JFS_hFCexTUwDi5-H6-3RJr3oGu7mOmJVTdAxd6af0cv3-1mBM88CQvc__N5FDeIaBOCw
+VECTOR drain_path_and_query = /api/hub/inbox/12D3KooWA4Xop1JaT3MHxwYMkCepYsv4iPVopMXwCz5iHYdBfeSB?ts_ms=1800000000000&sig_b64=3zjVqNsY8FhkNqaw2JFS_hFCexTUwDi5-H6-3RJr3oGu7mOmJVTdAxd6af0cv3-1mBM88CQvc__N5FDeIaBOCw

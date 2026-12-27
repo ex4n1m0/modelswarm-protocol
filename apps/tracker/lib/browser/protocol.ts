@@ -611,6 +611,11 @@ function parseJoinVoucher(v: unknown): JoinVoucher | null | undefined {
  *  `frame`). Null for anything serde would refuse; the caller drops the
  *  item, as the core's drain does. */
 export function parseEnvelope(value: unknown): Envelope | null {
+  // A computer's Rust writes Ack — the one variant that carries nothing —
+  // as serde writes a unit variant: the bare string "Ack". It reads that
+  // and the {"Ack":null} a browser writes; so does this, so a computer's
+  // Ack is not dropped (0.22.0, the computers' half of the browser client).
+  if (value === "Ack") return { Ack: null };
   const o = asObject(value);
   if (!o) return null;
   const keys = Object.keys(o);

@@ -38,6 +38,12 @@ named (`ACCOUNT_DATABASE_URL`, else `DATABASE_URL`) and no-ops otherwise.
   sequences, a copy that fails half-way, and each way it refuses — a
   database that was written to, one that is behind, one already signed,
   a non-production build, a table it does not handle.
+- `browser-rust-vectors.test.ts` — the website client against the known-answer
+  vectors of onlyhumans-core, the Rust the computers run (kept beside it as
+  `vectors-from-rust.txt`, made by `cargo test -p onlyhumans_core --test
+  vectors`): identity, the account's room, a direct-message room, the proof and
+  voucher of a Join, every envelope shape (a computer's bare `"Ack"` included),
+  a delivered and an invited key, a rotation into a second epoch.
 - `database-env.ts` (not a test) — the environment for a script a test
   spawns that must see the test database only: nothing from the shell that
   names the account database is carried along.

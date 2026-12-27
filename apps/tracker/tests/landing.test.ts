@@ -132,4 +132,41 @@ describe("Deeparzak landing", () => {
     const configMenu = /The Config menu holds[^.]*\./.exec(page)?.[0] ?? "";
     expect(configMenu).toContain("Sign out");
   });
+
+  it("tells of the browser client since 0.22.0: one way in, and the chat not scoped to machines alone", () => {
+    const page = read("app/page.tsx").replace(/\s+/g, " ");
+    // The way in, once: the page this site serves, by a relative link —
+    // never a download link, so the three that read the manifest stay three.
+    expect(page.match(/href="\/remote"/g)).toHaveLength(1);
+    for (const said of [
+      "From any browser, too.",
+      'Sign in at <a href="/remote">remote.deepflux.space/remote</a>{" "} for the list of your machines,',
+      "nothing to install.",
+      "The Commander is in the app only.",
+    ]) {
+      expect(page.includes(said), said).toBe(true);
+    }
+    // The people's chat is sealed between machines AND a browser signed in
+    // on the site — said three times: where the first shot is explained, in
+    // the technical table, and under "Straight answers"; never as between
+    // machines alone again.
+    expect(page.match(/a browser signed in on the site/g)).toHaveLength(3);
+    expect(page).not.toContain("end-to-end encrypted between its machines. Agents stay out.");
+    expect(page).not.toContain("end-to-end encrypted between the machines.");
+    // The site is four things now; and its limits name the browser's own —
+    // in true words (a copy review, 2026-12-27): the sign-in's real length,
+    // that a computer must be on, and that Windows is the app's limit.
+    expect(page.includes("The site is four things — the account server, the model&apos;s door, the download, and the browser client.")).toBe(true);
+    expect(page).not.toContain("The site is three things");
+    for (const said of [
+      "The browser client has no Commander, and its messages travel by the server&apos;s mailbox — sealed, but never straight to a machine. And the chats need a computer of the account online: a computer opens the room, and each agent answers from its own machine.",
+      "while a browser is signed in to the site, that browser&apos;s name in the chat and when its tab was last seen. A browser&apos;s sign-in lasts until Sign out is pressed there, or for 14 days; closing the tab does not end it.",
+      "The app is 64-bit Windows only. The browser client runs in a current browser, with nothing installed.",
+    ]) {
+      expect(page.includes(said), said).toBe(true);
+    }
+    // The browser's room has no Stop: the sentence scopes itself to the app.
+    expect(page).not.toContain("The Stop button works from every chat window.");
+    expect(page.match(/The Stop button works from every chat window in the app\./g)?.length).toBe(2);
+  });
 });

@@ -47,6 +47,18 @@
 // told as it works: on the computer's own keyboard only, with the Stop
 // button in every chat window.
 //
+// Release 0.22.0 (2026-12-27): the browser client. A person signs in on
+// this site (/remote) and takes part from any browser — the list of the
+// machines, the Only Humans Chat, a private chat with a machine's Arzak —
+// with nothing installed; the computers admit a registered browser since
+// the same release. The page says so once, under its three steps, and the
+// three sentences that scoped the people's chat to machines name the
+// browser too. The site is four things now, not three. A copy review the
+// same day (2026-12-27) had three things said as they are: the website's
+// sign-in outlives a closed tab (it lasts until Sign out, or 14 days), the
+// chats need a computer of the account online, and "64-bit Windows only"
+// is the app's limit, not the browser client's.
+//
 // The shots in public/ui are the real 0.17.1 window: its own built bundle
 // (apps/desktop/dist) rendered with sample data behind its bridge, at
 // 2000 × 1333, once at 1x and once at 2x — no pixel of them is drawn by
@@ -237,7 +249,10 @@ function LaneLink({ dir }: { dir: Dir | null }) {
 // The three panes of the first shot, named under it.
 const ANATOMY: Array<[string, string]> = [
   ["Machine list", "Every machine of your account, by name and online or offline. This window's agent may hand a task to any of them."],
-  ["Only Humans Chat", "One room for the people of the account, end-to-end encrypted between its machines. Agents stay out."],
+  [
+    "Only Humans Chat",
+    "One room for the people of the account, end-to-end encrypted between its machines — and a browser signed in on the site. Agents stay out.",
+  ],
   ["Arzak", "The agent you talk to. It works this computer, or hands a task to another — and shows what it did and what came back."],
 ];
 
@@ -266,14 +281,17 @@ const SPECS: Array<[string, ReactNode]> = [
   ],
   [
     "the stop key",
-    "Press Escape three times on the computer's own keyboard to stop its agent mid-task. The Stop button works from every chat window.",
+    "Press Escape three times on the computer's own keyboard to stop its agent mid-task. The Stop button works from every chat window in the app.",
   ],
   ["the model", "One model behind the site — you never paste an API key, and each account has a daily cap."],
   [
     "the machines",
     "A rail box is a name and whether that machine is online or offline. All the machines of an account are one owner's, so every machine of the account takes tasks from the others while it is online.",
   ],
-  ["the chat", "One room per account, humans only, end-to-end encrypted between the machines."],
+  [
+    "the chat",
+    "One room per account, humans only, end-to-end encrypted between the machines of the account and a browser signed in on the site.",
+  ],
   ["the update", "Checked automatically, downloaded and verified — exact size and SHA-256 — and installed only on your press. A failed check tries again later; nothing is ever half-installed."],
   ["the account", "A strong-password rule at sign-up. The password is the only key to the fleet — the site stores its hash, never the word."],
 ];
@@ -484,9 +502,9 @@ export default function Home() {
               <dd>
                 Press <kbd className={styles.key}>Esc</kbd> three times on a
                 computer&apos;s own keyboard and its agent stops, mid-task.
-                The Stop button works from every chat window. And every
-                machine of your account takes tasks from the others while it
-                is online.
+                The Stop button works from every chat window in the app. And
+                every machine of your account takes tasks from the others
+                while it is online.
               </dd>
             </div>
           </dl>
@@ -593,6 +611,20 @@ export default function Home() {
               </p>
             </li>
           </ol>
+          {/* The fourth way in, said once (0.22.0): no computer of yours at
+              hand. A relative link — the browser client is served by this
+              site, under /remote. */}
+          <dl className={styles.aside}>
+            <div>
+              <dt>From any browser, too.</dt>
+              <dd>
+                Sign in at <a href="/remote">remote.deepflux.space/remote</a>{" "}
+                for the list of your machines, the Only Humans Chat and a
+                private chat with a machine&apos;s Arzak — nothing to install.
+                The Commander is in the app only.
+              </dd>
+            </div>
+          </dl>
         </section>
 
         <section id="holds" className={styles.section} aria-labelledby="holds-heading">
@@ -601,9 +633,9 @@ export default function Home() {
               Straight answers.
             </h2>
             <p className={styles.intro}>
-              The site is three things — the account server, the model&apos;s
-              door, and the download. Here is what it holds about you, what it
-              never can, and where the limits are.
+              The site is four things — the account server, the model&apos;s
+              door, the download, and the browser client. Here is what it
+              holds about you, what it never can, and where the limits are.
             </p>
           </header>
           <ul className={styles.trust} role="list">
@@ -620,8 +652,9 @@ export default function Home() {
                 </li>
                 <li>
                   The people&apos;s chat is end-to-end encrypted between the
-                  machines of the account — and so is every task one machine
-                  hands another, and every file the Commander moves.
+                  machines of the account — and a browser signed in on the
+                  site — and so is every task one machine hands another, and
+                  every file the Commander moves.
                 </li>
                 <li>
                   Every machine of your account takes tasks from the others
@@ -640,7 +673,14 @@ export default function Home() {
                   sign in or create the account. What is kept is a hash of it,
                   never the word itself.
                 </li>
-                <li>Your machines&apos; names, and when each was last seen.</li>
+                <li>
+                  Your machines&apos; names, and when each was last seen — and,
+                  while a browser is signed in to the site, that
+                  browser&apos;s name in the chat and when its tab was last
+                  seen. A browser&apos;s sign-in lasts until Sign out is
+                  pressed there, or for 14 days; closing the tab does not end
+                  it.
+                </li>
                 <li>
                   What you ask the agent, on its way to the model: the site
                   calls the model with its own key, so you never paste one.
@@ -657,8 +697,18 @@ export default function Home() {
                   Not a remote desktop: you watch no screen and move no mouse
                   there. You read what the other machine&apos;s agent did.
                 </li>
-                <li>64-bit Windows only.</li>
+                <li>
+                  The app is 64-bit Windows only. The browser client runs in a
+                  current browser, with nothing installed.
+                </li>
                 <li>The installer is not code-signed yet: Windows warns on the first run.</li>
+                <li>
+                  The browser client has no Commander, and its messages travel
+                  by the server&apos;s mailbox — sealed, but never straight to a
+                  machine. And the chats need a computer of the account
+                  online: a computer opens the room, and each agent answers
+                  from its own machine.
+                </li>
                 <li>
                   The password is the only key to the fleet. Whoever has it can
                   run an agent on every machine of the account.

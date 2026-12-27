@@ -192,8 +192,8 @@ about 1–2 GB a month: at or a little past the allowance, which is cents.
 Each of these deletes or changes something of the owner's that was not
 named, or is a choice between options; none was done — until 2026-12-28,
 when the owner answered "do all recommended" to the seven items put to
-them: 1, 3, 4 and 6 are done and 5 is one step from done (*Done on the
-owner's word*, below). Items 2 and 7–12 stay theirs.
+them: 1–4 and 6 are done and 5 is one step from done (*Done on the
+owner's word*, below). Items 7–12 stay theirs.
 
 1. **The Vercel project `remote-signaling`** — idle since about December
    20, so on Pro its deletion saves nothing today. It matters for item 12:
@@ -285,17 +285,42 @@ been offline since December 25; it needs the update when it is back.
    copier's own "nothing left" check says so), and the two originals stay
    in Documents until they are deleted from outside that session.
 
-**Found on the way, not on the list, so not touched — the team's
-marketplace stores** (`vercel storage list --scope timedivision`):
-`remote-signaling-redis` (Upstash, plan "Pay As You Go", nothing connected
-to it since its project went, nothing calling it), `upstash-kv-cyan-flask`
-(Upstash, Free, attached to `deep-flux`; the DeepFlux counters as they
-stood before the move), and seven Vercel Blob stores of old projects
-(`networth-avatars` ×5, `socialgames-blob` ×2), none connected. Vercel's
-usage shows no marketplace line; Upstash billed through Vercel on
-December 2 ($40.15) and December 10 ($6.54), nothing since. The open
-invoice DE037B38-0027 ($12.30 for December 27 to January 27) is made of
-Pro $5.00, "Token Pass Base" $5.00 and tax $2.30.
+6. **The nine marketplace stores deleted**, on the owner's next word
+   ("delete all not in use"), each read before it went:
+   - `remote-signaling-redis` (Upstash, plan "Pay As You Go") — nothing
+     connected to it, nothing calling it; Upstash's console showed about
+     31 million commands and $62.37 for the current period.
+   - `upstash-kv-cyan-flask` (Upstash, Free), attached to `deep-flux` and
+     quiet since 15:06 UTC on December 27, forty minutes before that site
+     moved. Its 94 per-file download counts and the lifetime total (556)
+     were read through the console first and are kept in the DeepFlux
+     repository (`website/vm/upstash-counters-2026-12-28.txt`, commit
+     `62cffc7`); the project was disconnected, which took its five store
+     variables off.
+   - Seven Vercel Blob stores of old projects (`networth-avatars` ×5,
+     `socialgames-blob` ×2) — each empty and connected to nothing; each
+     deleted in the dashboard with two typed confirmations, because
+     `vercel storage delete` will not run without an interactive
+     terminal.
+
+   Read back: `vercel storage list --scope timedivision` answers "No
+   storage resources found", and every site was checked from outside
+   afterwards. Not known from here: whether Upstash's reading for the
+   current period comes as one more line on a later invoice — the last
+   two came on December 2 and 10.
+
+7. **Token Pass unsubscribed.** The open invoice's second line ("Token
+   Pass Base", $5.00) is a subscription the owner had not set up ("I did
+   not set up Token Pass"). What it is, by Vercel's page
+   (`vercel.com/docs/ai-gateway/token-pass`, read 2026-12-28): $5 a month
+   per team for an allowance on a set of open-weight models, used through
+   Vercel's AI Gateway. Nothing of this team's goes through that gateway —
+   its usage there reads zero, and Deeparzak's model calls go from the VM
+   straight to Venice — so it was cancelled on the owner's word. The page
+   then read "Token Pass ends Jan 27, 2027. Your subscription will not
+   renew." The $5 already on the invoice stays (Vercel: the cancellation
+   takes effect at the end of the billing period, no refund). When and
+   how it was turned on was not found.
 
 ## Traps met, each written where it belongs
 
@@ -317,12 +342,16 @@ Pro $5.00, "Token Pass Base" $5.00 and tax $2.30.
   provider's console: Neon's page says so in as many words, and
   `vercel integration resource delete` is the way. `vercel storage list`
   shows every store a team still has — read it before saying nothing is
-  left.
+  left. `vercel storage delete` is not a way from a script: it wants an
+  interactive terminal and refuses every other kind.
 - In the in-app browser, a styled click on a dialog's button times out
   while the button is visible and enabled: a page-side click advances the
   step, and real key presses are what a typed confirmation accepts.
   GitHub's last gate for a destructive action is a code only the owner
-  has — walk to it, leave the page, say so.
+  has — walk to it, leave the page, say so. A page of the Vercel dashboard
+  can also stay blank there: the tab is never painted, so whatever waits
+  for an animation frame waits for good. What counts is what was read
+  back from the page after it rendered, never that a click was sent.
 - A folder that is a working folder of the running session is held open:
   it cannot be moved, so copy it, prove the copy with the copier's own
   "nothing left" mode, and say the original is still there.

@@ -1,0 +1,110 @@
+# Deeparzak's site on the owner's machine
+
+Since 2026-12-27 the account server and website (`apps/tracker`) run on the
+owner's Google VM `msp-relay` (136.67.243.194), not on Vercel. The why and
+the whole record are in
+[ADR-048](../../../docs/adr/ADR-048-the-site-runs-on-the-owners-machine.md);
+this folder is how it is run.
+
+## Where things are on the VM
+
+| what | where |
+|---|---|
+| the service | `deeparzak-site.service`, user `deeparzak-site`, listening on `127.0.0.1:3211` only |
+| the releases | `/opt/deeparzak-site/releases/<name>`, and `/opt/deeparzak-site/current` — the one symlink the service runs from |
+| the dependencies | `/opt/deeparzak-site/deps/<lock-file hash>/node_modules`, installed once per lock file |
+| the values the site needs | `/etc/deeparzak-site/env` — root, 0600; **no value of it is ever printed, copied into a repository, or put in a memory** |
+| the web server | Caddy, the block for `remote.deepflux.space` and `modelswarm.deepflux.space` in `/etc/caddy/Caddyfile`; its access log is `/var/log/caddy/deeparzak-site.log` |
+| the names | `remote` and `modelswarm` are `A` records to the VM, in the domain's DNS (hosted at Vercel DNS) |
+
+## A release
+
+On the machine with the checkout (the three gates first: `tsc --noEmit`,
+`vitest run`, `next build`):
+
+```
+deploy-vm/site-release-pack.sh <commit>-<n>            # e.g. deploy-vm/site-release-pack.sh 4cfd480-1
+scp -i ~/.ssh/google_compute_engine -o UserKnownHostsFile=~/.ssh/google_compute_known_hosts \
+    -o StrictHostKeysChecking=accept-new -o IdentitiesOnly=yes \
+    <tarball> <ssh user>@136.67.243.194:/tmp/
+```
+
+then on the VM, as root: `bash vm-site-deploy.sh <commit>-<n>` (sent as
+base64 in the command, see "Traps"). It unpacks, installs the dependencies
+if the lock file changed, runs the database's migrations (idempotent),
+switches the symlink, restarts, and waits for the landing. About a minute
+the first time, about fifteen seconds after.
+
+The installer manifest (`public/latest.json`) and the installers
+(`public/download/`) travel in the tarball: write them and commit them
+before packing.
+
+**Prove it from outside**, by name and with the checksum the manifest
+names: `curl -L https://remote.deepflux.space/api/download/<installer> |
+sha256sum`, the landing's strings, the account routes answering 401 without
+a session, `/remote` with its Content-Security-Policy.
+
+**Back one release:** `ln -sfn /opt/deeparzak-site/releases/<previous>
+/opt/deeparzak-site/current.new && mv -Tf /opt/deeparzak-site/current.new
+/opt/deeparzak-site/current && systemctl restart deeparzak-site`. The three
+newest releases are kept.
+
+## The first time, on a fresh VM
+
+As root, in this order:
+
+1. `vm-site-scaffold.sh` — the user, the home, the systemd unit. Starts nothing.
+2. `vm-site-env.sh` — writes `/etc/deeparzak-site/env` from what the VM
+   already holds (the mailbox store's token, the database's certificate) and
+   what it makes anew (the database role's password, the old ModelSwarm
+   signing key: its public half goes into `apps/tracker/keys/hub-public.hex`).
+   It needs the account database (`ADR-047`) and the hub store
+   (`services/hub-store`) to be there already.
+3. `vm-site-deploy.sh <name>` with the first tarball.
+4. the names in the DNS, then `vm-site-caddy.sh` — Caddy fetches the
+   certificates by itself once the names point here.
+
+## The owner's model key
+
+Vercel (and any platform) does not give a stored secret back. The one value
+only the owner has is the model key: `vm-site-set-model-key.sh <
+<file with the key>` puts it into the env file and restarts. Without it the
+site works and Arzak's replies do not (the model route fails closed).
+
+Left out on purpose: `ADMIN_TOKEN` (the old ModelSwarm admin routes are
+off) and the Upstash pair (the mailbox store on the VM is the only one).
+
+## Roll back to Vercel
+
+Only once Vercel serves the team again. Restore the two DNS records (remove
+`remote`'s A record so the wildcard answers again; `modelswarm` was a
+`CNAME cname.vercel-dns.com.`), and give Vercel the values that were made
+anew — the database password (in the VM's env file) as `ACCOUNT_DATABASE_URL`,
+and the signing key as `MSP_HUB_SEED` — then promote the last deployment
+there. Until then, every deployment of that team answers 402.
+
+## Traps, each found the hard way
+
+- **A request's address is the site's start address.** The framework builds
+  `req.url` from the address `next start` was given (`-H 127.0.0.1 -p 3211`),
+  never from the caller's `Host` — with `-H`, always. Since 4cfd480 the
+  download route reads the name itself. Any new route that builds an
+  absolute address must do the same.
+- **Caddy must pass the caller's name and address on**: `header_up Host
+  {host}` and `header_up X-Real-IP {remote_host}`, or every caller counts as
+  the web server for the rate limits.
+- **The CLI's DNS command takes name, then type**: `vercel dns add
+  <domain> <name> A <address>`; removing needs `--confirm-name <record id>`.
+  The type in the second place is refused, and nothing changes.
+- **`pipefail` and `head`**: a pipeline whose last command stops reading
+  ends the script with exit 141 (read a fixed number of bytes instead).
+- **Scripts reach the VM as base64 in the command**, then `base64 -d | tr -d
+  '\r' | sudo bash` — piping a script through `gcloud compute ssh`'s
+  standard input is not reliable from Windows.
+- **The env file is root-only**, so what reads it runs as root; the service
+  itself gets it through `EnvironmentFile=`.
+- **`@noble/ed25519` v2 needs a sha512 injected** before it works
+  synchronously (`ed.etc.sha512Sync`), as `lib/crypto.ts` does.
+- **Computers keep the old address for as long as their network's name
+  cache says so** (a quarter of an hour seen on a home router), although
+  public resolvers learn the new one in a minute.

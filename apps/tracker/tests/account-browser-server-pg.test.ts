@@ -34,6 +34,13 @@ function accountUser(): AccountUserRecord {
 
 /** A libp2p Ed25519 peer id's shape: 52 base58 characters. */
 const peer = (letter: string) => `12D3KooW${letter.repeat(44)}`;
+/** A peer id no earlier run left behind. The race test needs a peer id that
+ *  nothing committed holds: this file keeps its fixture rows, and on a
+ *  database that ran before, the second registration would wait at its
+ *  CLEAR — on the row of an earlier run — not at its set, where the test
+ *  watches. Base58, the shape of a libp2p Ed25519 peer id. */
+const peerUnique = () =>
+  `12D3KooW${Array.from(randomBytes(44), (b) => "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"[b % 58]).join("")}`;
 /** Room ids: what the app derives from the room word (32 lowercase hex). */
 const ROOM_A = "a1".repeat(16);
 const ROOM_B = "b2".repeat(16);
@@ -297,6 +304,8 @@ describe.skipIf(!dbUrl)("Pg browser identities", () => {
     const alice = await user();
     const first = await session(alice.userId);
     const second = await session(alice.userId);
+    // One peer id for both registrations, of this run alone.
+    const taken = peerUnique();
     // The other session's registration, HELD at its last statement: the
     // store's own three, run on a connection of this test inside a
     // transaction that stays open — its row is set and its peer id is in the
@@ -311,13 +320,13 @@ describe.skipIf(!dbUrl)("Pg browser identities", () => {
     try {
       await held.query("BEGIN");
       querySpy.mockImplementation(((text: string, params?: unknown[]) => held.query(text, params)) as never);
-      expect(await store.registerBrowserIdentity(registration(first, peer("k"), "First"))).toBe("registered");
+      expect(await store.registerBrowserIdentity(registration(first, taken, "First"))).toBe("registered");
       unspy();
 
       // This one runs through the pool as ever: liveness, a clear that finds
       // nothing committed to clear, then its set — which reaches the index,
       // finds the other session's entry there, uncommitted, and waits.
-      const raced = store.registerBrowserIdentity(registration(second, peer("k"), "Second"));
+      const raced = store.registerBrowserIdentity(registration(second, taken, "Second"));
       await waitingForATransactionLock(held);
       // Nothing of its set yet: it has not finished.
       expect(await store.browserIdentityOf(second, nowMs)).toBeNull();
@@ -329,14 +338,14 @@ describe.skipIf(!dbUrl)("Pg browser identities", () => {
       await held.end();
     }
     // The first one stands, whole; the second wrote nothing...
-    expect(await store.browserIdentityOf(first, nowMs)).toMatchObject({ peerId: peer("k"), name: "First" });
+    expect(await store.browserIdentityOf(first, nowMs)).toMatchObject({ peerId: taken, name: "First" });
     expect(await store.browserIdentityOf(second, nowMs)).toBeNull();
     // ...and registers again in its turn: registered — and the first one's
     // is gone.
     nowMs += 1000;
-    expect(await store.registerBrowserIdentity(registration(second, peer("k"), "Second"))).toBe("registered");
+    expect(await store.registerBrowserIdentity(registration(second, taken, "Second"))).toBe("registered");
     expect(await store.browserIdentityOf(first, nowMs)).toBeNull();
-    expect(await store.browserIdentityOf(second, nowMs)).toMatchObject({ peerId: peer("k"), name: "Second" });
+    expect(await store.browserIdentityOf(second, nowMs)).toMatchObject({ peerId: taken, name: "Second" });
   }, 30_000);
 
   it("listAccountBrowsers: the user's live sessions registered for that room — the most recently seen first, then by session", async () => {

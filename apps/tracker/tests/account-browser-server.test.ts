@@ -333,6 +333,9 @@ interface BrowserRow {
 interface DirectoryBody {
   updateOrders: boolean;
   machines: Array<{ installationId: string }>;
+  /** False when the browser list could not be read — then `browsers` is
+   *  empty and means "not read", not "nobody signed in". */
+  browsersReadable: boolean;
   browsers: BrowserRow[];
 }
 
@@ -1300,10 +1303,13 @@ describe("the machine directory lists the browsers of the room", () => {
     // Room B's machine sees the one browser registered for room B.
     expect((await readDirectory(b)).browsers).toEqual([rowOf(inRoomB, rig.ctx.now())]);
 
-    // The key comes last, and nothing else in the answer changed: no
-    // browser is among the machines, and the machines are as they were —
-    // as is the whole answer, with the list as empty as it was before.
-    expect(Object.keys(after)).toEqual(["updateOrders", "machines", "browsers"]);
+    // The browser list comes last, and nothing else in the answer changed:
+    // no browser is among the machines, and the machines are as they were —
+    // as is the whole answer, with the list as empty as it was before, and
+    // `browsersReadable` (added 2026-12-27, said beside the list) true in
+    // both.
+    expect(Object.keys(after)).toEqual(["updateOrders", "machines", "browsersReadable", "browsers"]);
+    expect(after.browsersReadable).toBe(true);
     const { browsers, ...rest } = after;
     expect({ ...rest, browsers: [] }).toEqual(before);
     expect(after.machines.map((m) => m.installationId)).toEqual([a.installationId]);
@@ -1344,7 +1350,7 @@ describe("the machine directory lists the browsers of the room", () => {
 
     // A machine in no room.
     const loner = await computer(acct);
-    expect(await readDirectory(loner)).toEqual({ updateOrders: false, machines: [], browsers: [] });
+    expect(await readDirectory(loner)).toEqual({ updateOrders: false, machines: [], browsers: [], browsersReadable: true });
   });
 
   it("follows the session: signed out, the browser is gone from the machines' lists", async () => {
@@ -1357,22 +1363,28 @@ describe("the machine directory lists the browsers of the room", () => {
     expect((await readDirectory(a)).browsers).toEqual([]);
   });
 
-  it("a failing extra never breaks the directory: browsers that cannot be read are an empty list", async () => {
+  it("a failing extra never breaks the directory: browsers that cannot be read are an empty list — and the answer says so, so an app keeps the list it had", async () => {
     const acct = await createAccount("dir-unreadable");
     const a = await computer(acct, { roomId: ROOM_A });
     const b = await computer(acct, { roomId: ROOM_A });
     expect((await register(acct.cookie, registration(makeIdentity(), ROOM_A))).status).toBe(200);
     const whole = await readDirectory(a);
     expect(whole.browsers).toHaveLength(1);
+    expect(whole.browsersReadable).toBe(true);
 
+    // One failed read is not "every browser signed out": a browser put out
+    // of the room cannot seat itself again, so the app reads false here as
+    // "not read" and keeps its list.
     const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.spyOn(rig.store, "listAccountBrowsers").mockRejectedValue(new Error('column "chat_peer_id" does not exist'));
     const still = await readDirectory(a);
-    expect(still).toEqual({ ...whole, browsers: [] });
+    expect(still).toEqual({ ...whole, browsers: [], browsersReadable: false });
     expect(still.machines.map((m) => m.installationId).sort()).toEqual([a.installationId, b.installationId].sort());
     expect(errorSpy).toHaveBeenCalledWith(expect.stringContaining("account_browsers_unreadable"));
     vi.restoreAllMocks();
-    expect((await readDirectory(a)).browsers).toHaveLength(1);
+    const again = await readDirectory(a);
+    expect(again.browsers).toHaveLength(1);
+    expect(again.browsersReadable).toBe(true);
   });
 });
 

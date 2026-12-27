@@ -17,7 +17,10 @@
 // (0015). A browser is never a row of `machines`, and nothing else in the
 // answer changes: the key comes last, and an app from before it ignores it.
 // It is a second query, like the update rows; when it cannot be read, the
-// answer is still the directory, with an empty list.
+// answer is still the directory, with an empty list — and says so in
+// `browsersReadable` (false), so an app keeps the list it had instead of
+// taking one failed read for "every browser signed out" (a browser that is
+// put out of the room cannot seat itself again).
 
 import { jsonErrorFor, jsonOk, logEvent } from "@/lib/errors";
 import { guardPeerGet } from "@/lib/guard";
@@ -43,7 +46,7 @@ export async function GET(req: Request): Promise<Response> {
   // reads) or no room: an empty list — never the whole account. (No word on
   // orders either: nothing of them was read for this answer.)
   const own = machines.find((m) => m.installationId === guarded.installationId && m.status === "active");
-  if (!own || own.roomId === null) return jsonOk({ machines: [], updateOrders: false, browsers: [] });
+  if (!own || own.roomId === null) return jsonOk({ machines: [], updateOrders: false, browsers: [], browsersReadable: true });
   const room = own.roomId;
   const listed = machines.filter((m) => m.status === "active" && m.roomId === room);
   // Each machine's app version and its update order (0017, app repo ADR-026):
@@ -65,11 +68,14 @@ export async function GET(req: Request): Promise<Response> {
   // The browsers signed into the caller's account for this room (0018) —
   // a second query, read here and joined below, so a browser is never a row
   // of `machines`. A failing extra must never break the directory: on any
-  // error the list is empty, and the event says so.
+  // error the list is empty, `browsersReadable` says so, and the event says
+  // so — the same word `updateOrders` is for the update rows.
   let browsers: BrowserIdentityRecord[] = [];
+  let browsersReadable = true;
   try {
     browsers = await guarded.ctx.store.listAccountBrowsers(owner.userId, room, guarded.ctx.now());
   } catch {
+    browsersReadable = false;
     logEvent("error", { event: "account_browsers_unreadable" });
   }
   const iso = (ms: number) => new Date(ms).toISOString();
@@ -111,6 +117,9 @@ export async function GET(req: Request): Promise<Response> {
     // signature over "DeepMulti-browser-own-v1|<peerId>|<roomId>|<proofTsMs>"
     // — the server checked it when it was registered; an app checks it again.
     // seenAtMs is when this browser last asked for its session.
+    // `browsersReadable` false means this list was not read, not that it is
+    // empty: an app keeps the one it had.
+    browsersReadable,
     browsers: browsers.map((b) => ({
       peerId: b.peerId,
       publicKeyB64: b.publicKeyB64,

@@ -4,7 +4,9 @@
 // segmented engine alike; the engine's HEAD probe and mid-file segments
 // never count.
 
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import * as downloadRoute from "@/app/api/download/[file]/route";
 import * as statsRoute from "@/app/api/v1/stats/route";
 import { makeRig } from "./helpers";
@@ -13,6 +15,19 @@ let rig: ReturnType<typeof makeRig>;
 
 beforeEach(() => {
   rig = makeRig();
+});
+
+// The redirect's address is tested on a file made for it: on every runner.
+const MADE = "Deeparzak-0.0.0-redirect-test.exe";
+const MADE_PATH = join(process.cwd(), "public", "download", MADE);
+
+beforeAll(() => {
+  mkdirSync(dirname(MADE_PATH), { recursive: true });
+  writeFileSync(MADE_PATH, "");
+});
+
+afterAll(() => {
+  rmSync(MADE_PATH, { force: true });
 });
 
 // The installer shipped in this workspace (public/download — gitignored):
@@ -71,6 +86,45 @@ describe("I5 GET/HEAD /api/download/<file>", () => {
     expect(await rig.store.bumpDownloadCount("x.deb")).toBe(1);
     expect(await rig.store.bumpDownloadCount("x.deb")).toBe(2);
     expect(await rig.store.downloadCounts()).toEqual({ "x.deb": 2 });
+  });
+
+  // 2026-12-27, the site behind a web server on the VM: the framework builds
+  // a request's address from the address the site was STARTED on, so the
+  // updater was sent to localhost. The redirect must follow the caller's name.
+  describe("the redirect's address", () => {
+    const started = `http://localhost:3211/api/download/${MADE}`; // as the framework builds it there
+
+    it("is the name the caller used, not the address the site was started on", async () => {
+      const res = await downloadRoute.GET(
+        new Request(started, { headers: { host: "remote.deepflux.space", "x-forwarded-proto": "https" } }),
+        ctx(MADE),
+      );
+      expect(res.status).toBe(302);
+      expect(res.headers.get("location")).toBe(`https://remote.deepflux.space/download/${MADE}`);
+    });
+
+    it("trusts neither a Host that is not a plain name, nor a scheme that is not http's", async () => {
+      const cases: { headers: Record<string, string>; location: RegExp }[] = [
+        // a Host that could bend the address: the request's own host stands
+        { headers: { host: "evil.example/download?x=" }, location: /^http:\/\/localhost:3211\/download\// },
+        // the name is good, the scheme is not: the name stands, the request's own scheme with it
+        {
+          headers: { host: "remote.deepflux.space", "x-forwarded-proto": "javascript" },
+          location: /^http:\/\/remote\.deepflux\.space\/download\//,
+        },
+      ];
+      for (const { headers, location } of cases) {
+        const res = await downloadRoute.GET(new Request(started, { headers }), ctx(MADE));
+        expect(res.status, JSON.stringify(headers)).toBe(302);
+        expect(res.headers.get("location"), JSON.stringify(headers)).toMatch(location);
+      }
+    });
+
+    it("is the request's own address when no name is passed along (a local run)", async () => {
+      const res = await downloadRoute.GET(new Request(`http://tracker.local/api/download/${MADE}`), ctx(MADE));
+      expect(res.status).toBe(302);
+      expect(res.headers.get("location")).toBe(`http://tracker.local/download/${MADE}`);
+    });
   });
 
   it("rate-limits per IP at the public class (T4: unthrottled counted DB writes otherwise)", async () => {

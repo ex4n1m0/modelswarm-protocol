@@ -83,6 +83,32 @@ anew — the database password (in the VM's env file) as `ACCOUNT_DATABASE_URL`,
 and the signing key as `MSP_HUB_SEED` — then promote the last deployment
 there. Until then, every deployment of that team answers 402.
 
+## The machine is shared
+
+The VM serves more than this site, and more than one person's session edits
+it. Three rules keep that safe:
+
+- **The web server's config is edited only through the tool.**
+  `caddy-site-block.py`, installed once as root and 755 at
+  `/usr/local/sbin/caddy-site-block`, replaces or adds exactly one site
+  block, found by its site line, validates the whole config, and puts the
+  previous file back if it is not valid. Never rewrite `Caddyfile` from a
+  copy taken earlier. `vm-site-caddy.sh` uses it for this site; any other
+  site's block is a small file given to the tool.
+- **A static site is plain files and no process.** `vm-static-site.sh <name>`
+  unpacks `/tmp/site-<name>.tgz` into `/opt/sites/<name>` (root's, read-only
+  for others), and a Caddy block with `root * /opt/sites/<name>` and
+  `file_server` serves it. That is how n38worth.com moved on 2026-12-27.
+- **Room is made from what nobody needs.** `vm-disk-cleanup.sh` clears the
+  package cache, caps the journal at 200 MB, drops the npm cache and the
+  superseded snap revisions. A service of the owner's is never stopped or
+  removed to make room without the owner's word.
+
+Names are moved one record at a time in the domain's DNS; the others' records
+are never touched. The CLI's raw call reads a record's id where the table
+shows none (the platform's own default records): `MSYS_NO_PATHCONV=1 npx
+vercel api "/v5/domains/<domain>/records" --scope timedivision`.
+
 ## Traps, each found the hard way
 
 - **A request's address is the site's start address.** The framework builds
@@ -108,3 +134,9 @@ there. Until then, every deployment of that team answers 402.
 - **Computers keep the old address for as long as their network's name
   cache says so** (a quarter of an hour seen on a home router), although
   public resolvers learn the new one in a minute.
+- **`git archive` changes line endings** on Windows (it exports with the
+  checkout's conversion): a static site packed that way served 626 bytes
+  more than its file. Pack from the files themselves, and prove the served
+  bytes equal them.
+- **In Git Bash a path argument is rewritten** (`/v5/…` became a Windows
+  path): prefix such commands with `MSYS_NO_PATHCONV=1`, or pass whole URLs.

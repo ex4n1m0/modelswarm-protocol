@@ -1,4 +1,4 @@
-// The Deeparzak landing (app/page.tsx with its two client islands) has no
+// The Deeparzak landing (app/page.tsx with its three client islands) has no
 // browser in this suite — Next compiles the page's TSX itself (tsconfig
 // keeps `jsx: preserve`), so a test cannot render it either. These checks
 // read its source instead, for what a broken landing would otherwise get
@@ -15,7 +15,7 @@ import manifest from "../public/latest.json";
 
 const appRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relative: string) => readFileSync(join(appRoot, relative), "utf8");
-const PAGE_FILES = ["app/page.tsx", "app/section-nav.tsx", "app/live-counts.tsx"];
+const PAGE_FILES = ["app/page.tsx", "app/section-nav.tsx", "app/live-counts.tsx", "app/sign-in.tsx"];
 
 describe("Deeparzak landing", () => {
   it("every class the page uses is declared in its stylesheet", () => {
@@ -168,5 +168,21 @@ describe("Deeparzak landing", () => {
     // The browser's room has no Stop: the sentence scopes itself to the app.
     expect(page).not.toContain("The Stop button works from every chat window.");
     expect(page.match(/The Stop button works from every chat window in the app\./g)?.length).toBe(2);
+  });
+
+  it("has the sign-in box since 2026-12-27 (the owner's order): inside the account's note, on the first screen", () => {
+    const page = read("app/page.tsx");
+    // The page's third client island, in the lane that says why there is an
+    // account — and above the window, so it is on the first screen.
+    expect(page).toContain('import SignIn from "./sign-in";');
+    const note = page.indexOf("className={styles.accountBody}");
+    const box = page.indexOf("<SignIn />");
+    expect(note).toBeGreaterThan(-1);
+    expect(box).toBeGreaterThan(note);
+    expect(box).toBeLessThan(page.indexOf("</div>", note));
+    expect(box).toBeLessThan(page.indexOf('id="window"'));
+    // Still one LINK to /remote: the box moves the page itself, it is no
+    // anchor (what it does with the fields is tests/browser-handoff.test.ts).
+    expect(page.match(/href="\/remote"/g)).toHaveLength(1);
   });
 });

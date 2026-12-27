@@ -31,8 +31,20 @@ describe("the browser client's Content-Security-Policy", () => {
     expect(sources("object-src")).toEqual(["'none'"]);
   });
 
-  it("is the /remote page's alone: the landing and the account pages carry none", () => {
+  it("is on /remote and on the landing, and nowhere else: the account pages carry none", () => {
+    // The landing since its sign-in box (ADR-049, 2026-12-27): the box moves
+    // the page to /remote WITHOUT leaving the document, so the browser
+    // client's first moments run in the landing's document — and /remote's
+    // "never framed" would not have held there without the same policy.
     const scoped = [...config.matchAll(/source: "([^"]+)"/g)].map((m) => m[1]);
-    expect(scoped).toEqual(["/remote", "/remote/:path*"]);
+    expect(scoped).toEqual(["/remote", "/remote/:path*", "/"]);
+    // One policy text, on every route that carries one.
+    const policies = [...config.matchAll(/value: (REMOTE_CSP)/g)].map((m) => m[1]);
+    expect(policies).toHaveLength(3);
+  });
+
+  it("the landing's copy is the same text as /remote's, written once", () => {
+    expect(config.match(/^const REMOTE_CSP = \[/gm)).toHaveLength(1);
+    expect(config).not.toMatch(/LANDING_CSP|OTHER_CSP/);
   });
 });

@@ -47,6 +47,13 @@ named (`ACCOUNT_DATABASE_URL`, else `DATABASE_URL`) and no-ops otherwise.
   the wires both share, the proof a browser registers with and the hub's own
   (a registration, a mailbox item and a drain: canonical, signature, body
   and path).
+- `browser-handoff.test.ts` — the landing's sign-in box and the browser
+  client's taking of it (lib/browser/handoff.ts, since 2026-12-27): the
+  hand is taken once and only while fresh, one hand per document; and, read
+  off the two pages' source, that the landing's box sends nothing, keeps
+  nothing, runs no timer and cannot turn a password into an address without
+  script, and that /remote signs in by one path for the typed and the
+  handed fields. No database needed.
 - `database-env.ts` (not a test) — the environment for a script a test
   spawns that must see the test database only: nothing from the shell that
   names the account database is carried along.

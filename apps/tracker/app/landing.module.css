@@ -192,6 +192,104 @@
 .accountBody {
   margin-top: 0.35rem;
 }
+/* The sign-in box, under the account's note in the first screen (the
+   owner's order of 2026-12-27: the login on the landing page). It collects
+   the two fields and moves to the browser client — app/sign-in.tsx. Flat,
+   in the page's own inks, as the rest: the black ink for the button and
+   what is typed, the brown for the labels. A field's rule is the label's
+   own brown, darker than the borders of the page: a paper box on the page's
+   paper has that rule for its only boundary, and it must be told from the
+   paper at a glance (three to one or more — the page's --border is under
+   two). */
+.signIn {
+  margin-top: 1.25rem;
+}
+.signInLead {
+  margin: 0 0 0.65rem;
+  font-weight: 600;
+  color: var(--ink);
+}
+.signInRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
+  gap: 0.6rem;
+  align-items: end;
+  max-width: 34rem;
+}
+.signInField {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.signInLabel {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--brown-text);
+}
+.signInInput {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.45rem 0.8rem;
+  background: var(--paper);
+  border: 1px solid var(--brown-text);
+  border-radius: 0.625rem;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+.signInInput:hover {
+  border-color: var(--ink);
+}
+.signInInput:focus-visible,
+.signInButton:focus-visible {
+  outline: 2px solid var(--brown-deep);
+  outline-offset: 2px;
+}
+.signInButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0.45rem 1.3rem;
+  background: var(--ink);
+  border: 1px solid var(--ink);
+  border-radius: 0.625rem;
+  color: var(--paper);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.signInButton:hover {
+  background: var(--brown-deep);
+  border-color: var(--brown-deep);
+}
+/* While the move to the browser client is on its way: not to be pressed
+   again for the same hand. */
+.signInButton:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.signInNote {
+  max-width: 34rem;
+  margin: 0.65rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+/* Between a phone and a desk the account's lane is at its narrowest: two
+   fields side by side, the button under them both. (On a phone, one field
+   per row — the rule at the end of this file.) */
+@media (min-width: 641px) and (max-width: 1000px) {
+  .signInRow {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
+  .signInButton {
+    grid-column: 1 / -1;
+  }
+}
 .actions {
   grid-area: actions;
   display: grid;
@@ -1051,6 +1149,14 @@
     flex-basis: 100%;
   }
   .plateCta .primary {
+    width: 100%;
+  }
+  /* The sign-in box, one field per row: a thumb reaches each, and the
+     button under them both. */
+  .signInRow {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .signInButton {
     width: 100%;
   }
 }

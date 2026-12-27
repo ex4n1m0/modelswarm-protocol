@@ -2,7 +2,16 @@
 // owner's password and keeps the chat identity's seed in this browser's
 // storage, so that one page gets a Content-Security-Policy of its own: this
 // site's scripts, styles and connections only, nothing third-party, nothing
-// framed. Every other route is answered exactly as before.
+// framed.
+//
+// The LANDING (/) carries the same policy since the landing's sign-in box
+// (ADR-049, 2026-12-27). The box moves the page to /remote without leaving
+// the document, so the client's first moments run in the landing's document
+// — and a policy that is a header of /remote alone would not be there. In
+// particular /remote says it may never be framed, and until that box every
+// way into /remote was a fresh document load, so that always held; through
+// a framed landing it would not have. Every other route is answered exactly
+// as before.
 //
 //   script-src   'self' 'unsafe-inline' 'wasm-unsafe-eval'
 //                                     — Next's own hydration is an inline
@@ -39,6 +48,12 @@ const nextConfig = {
       },
       {
         source: "/remote/:path*",
+        headers: [{ key: "Content-Security-Policy", value: REMOTE_CSP }],
+      },
+      // The landing: the same policy, for the reason above. `/` alone — the
+      // landing has no pages under it.
+      {
+        source: "/",
         headers: [{ key: "Content-Security-Policy", value: REMOTE_CSP }],
       },
     ];

@@ -23,8 +23,15 @@
 // tests/meta.test.ts and tests/browser-loop.test.ts) — are the node's clock
 // (app/remote/loop.ts, handed in below as a `Waiter`) and the lock's retry.
 // Each is taken back when the node stops and when this unmounts.
+//
+// The landing's sign-in box (app/sign-in.tsx) hands this page its two
+// fields through the document's memory (lib/browser/handoff.ts): they are
+// taken once the form is up, and signed in with by the form's own path.
+// They reach this page the way typed ones do — in memory, wiped with the
+// start — and never otherwise.
 
 import { useEffect, useReducer, useRef, useState, type FormEvent } from "react";
+import { signInHandoff } from "@/lib/browser/handoff";
 import { acquireChatIdentity, type ChatIdentity, type IdentityAcquisition } from "@/lib/browser/identity";
 import { RemoteNode } from "@/lib/browser/node";
 import { Hub, type FetchLike } from "@/lib/browser/protocol";
@@ -49,6 +56,10 @@ const START_LABELS: Record<StartStep, string> = {
  *  each in a sentence of its own): this is the last resort, and nobody is
  *  left signed in behind it. */
 const START_FAILED = "The start did not go on in this browser — sign in again.";
+/** The landing's sign-in box left its two fields for this page, and they
+ *  arrived too long after (lib/browser/handoff.ts): said, where an empty
+ *  form would have stood for a move that did nothing. */
+const HAND_TOO_LATE = "The sign-in did not arrive in time — type your password again.";
 /** The site did not confirm a sign-out — a request that did not go through,
  *  or another answer. The chats are closed here either way (the node is),
  *  but the session, this browser's registration and the cookie may all
@@ -102,6 +113,15 @@ export default function RemotePage() {
   /** The node's clock while it runs (app/remote/loop.ts). */
   const loop = useRef<Loop | null>(null);
 
+  /** A stage this page never comes back from — blocked, or a sign-out the
+   *  site did not confirm. The landing's hand, if one was left for this
+   *  page (lib/browser/handoff.ts), goes with it: no form is shown again
+   *  that could have taken it. */
+  const endHere = (stage: Stage): void => {
+    signInHandoff.clear();
+    setStage(stage);
+  };
+
   const releaseIdentity = (): void => {
     const held = hold.current;
     hold.current = null;
@@ -121,7 +141,7 @@ export default function RemotePage() {
     const ended = await logoutOnSite(fetchImpl);
     releaseIdentity();
     if (!ended) {
-      setStage({ kind: "unended" });
+      endHere({ kind: "unended" });
       return;
     }
     window.location.assign("/remote");
@@ -148,7 +168,7 @@ export default function RemotePage() {
         retry = setTimeout(() => void take(), LOCK_RETRY_MS);
         return;
       }
-      setStage({ kind: "blocked", sentence: got.reason === "locked" ? LOCK_TAKEN : NO_LOCKS });
+      endHere({ kind: "blocked", sentence: got.reason === "locked" ? LOCK_TAKEN : NO_LOCKS });
     };
     void take();
     return () => {
@@ -176,13 +196,13 @@ export default function RemotePage() {
       // said before anything else (the sign-in form would hide it).
       if (!begun.ended) {
         releaseIdentity();
-        setStage({ kind: "unended" });
+        endHere({ kind: "unended" });
         return;
       }
       // Another room than this password derives: nothing more is done here.
       if (begun.problem.kind === "room") {
         releaseIdentity();
-        setStage({ kind: "blocked", sentence: startSentence(begun.problem) });
+        endHere({ kind: "blocked", sentence: startSentence(begun.problem) });
         return;
       }
       setStage({ kind: "signin", note: startSentence(begun.problem) });
@@ -207,8 +227,11 @@ export default function RemotePage() {
     setStage({ kind: "ready" });
   }
 
-  async function signIn(e: FormEvent): Promise<void> {
-    e.preventDefault();
+  /** The sign-in, by fields: the site's session, then the start. The form
+   *  below runs it with what was typed here, and the landing's sign-in box
+   *  with what it left (lib/browser/handoff.ts) — one path for both, so a
+   *  wrong name or a wrong password is said the same way. */
+  async function signInWith(name: string, secret: string): Promise<void> {
     const identity = hold.current?.identity;
     if (!identity) return;
     setBusy(true);
@@ -218,7 +241,7 @@ export default function RemotePage() {
         method: "POST",
         credentials: "same-origin",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ userName: userName.trim(), password }),
+        body: JSON.stringify({ userName: name, password: secret }),
       });
       if (!res.ok) {
         const parsed = (await res.json().catch(() => null)) as { error?: { message: string } } | null;
@@ -227,12 +250,12 @@ export default function RemotePage() {
         return;
       }
       try {
-        await start(password, identity);
+        await start(secret, identity);
       } catch {
         const ended = await logoutOnSite(fetchImpl);
         if (!ended) {
           releaseIdentity();
-          setStage({ kind: "unended" });
+          endHere({ kind: "unended" });
           setBusy(false);
           return;
         }
@@ -243,6 +266,30 @@ export default function RemotePage() {
     }
     setBusy(false);
   }
+
+  async function signIn(e: FormEvent): Promise<void> {
+    e.preventDefault();
+    await signInWith(userName.trim(), password);
+  }
+
+  // The landing's sign-in box left two fields for this page: sign in with
+  // them, once the form is up and the identity's lock is held — their press
+  // there is answered here. Taken once: a second arrival at the form (a
+  // start that did not go on) finds nothing. A hand that arrives too late
+  // is refused, and the form says so rather than stand there empty. The
+  // name goes into the form first, so a wrong password is corrected on a
+  // form that still knows the name.
+  useEffect(() => {
+    if (stage.kind !== "signin" || !hold.current) return;
+    const handed = signInHandoff.take(Date.now());
+    if (handed.kind === "stale") {
+      setStage({ kind: "signin", note: HAND_TOO_LATE });
+      return;
+    }
+    if (handed.kind === "none") return;
+    setUserName(handed.fields.userName);
+    void signInWith(handed.fields.userName, handed.fields.password);
+  }, [stage.kind]);
 
   // The form's words do not outlive the form.
   useEffect(() => {

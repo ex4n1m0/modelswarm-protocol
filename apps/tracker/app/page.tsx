@@ -64,6 +64,15 @@
 // 2000 × 1333, once at 1x and once at 2x — no pixel of them is drawn by
 // hand. The names, messages, folders and sizes in them are sample data,
 // and the page says so under the first shot.
+//
+// The sign-in box (the owner's order of 2026-12-27: the login on the
+// landing page), under the account's note: the page's third client island
+// (app/sign-in.tsx). It collects the user name and the password and hands
+// them to the browser client through the document's memory
+// (lib/browser/handoff.ts) — the landing itself sends no request of its own
+// and keeps nothing; /remote signs in, as from its own form. Because of
+// the box, the landing carries the browser client's policy too
+// (next.config.mjs).
 
 import { Fragment, type ReactNode } from "react";
 import type { Metadata, Viewport } from "next";
@@ -72,6 +81,7 @@ import manifest from "../public/latest.json";
 import { DESCRIPTION, SITE_NAME, SITE_URL, TITLE } from "./site";
 import { LiveCounts } from "./live-counts";
 import { SectionNav } from "./section-nav";
+import SignIn from "./sign-in";
 import styles from "./landing.module.css";
 
 // The headings' face: one Latin subset (27 KB), self-hosted under the SIL
@@ -369,6 +379,7 @@ export default function Home() {
                 other are sealed between them — the site relays all three
                 without reading them.
               </p>
+              <SignIn />
             </div>
           </div>
         </section>

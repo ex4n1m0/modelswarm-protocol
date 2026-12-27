@@ -75,9 +75,17 @@ What the team actually accrued in the 30 days before 2026-12-27
 
 So the bill was never the bandwidth. After this reorganisation the tracker
 and OnlyHumans are off Vercel, and what is left (`deep-flux`'s and the
-portfolio's occasional builds, the installers' transfer) is a few dollars a
-month inside the credit: the Pro fee, and nothing on top, as long as
-`remote-signaling` goes too (*Open, for the owner*, 1).
+portfolio's occasional builds, the installers' transfer) is cents a day
+inside the credit: the Pro fee, and nothing on top.
+
+Read again on 2026-12-27 at 16:40 UTC, by window, because the 30-day sum
+misleads about what is still being spent. `remote-signaling`: $24.84 in
+30 days, $2.27 of it in the last 14 and $0.11 in the last 7 — $0.10 of
+that one 30-minute build; its cost fell before December 20 (216 invocations
+in the last 7 days), so it is idle now. `tracker`: $6.53 in the last 7
+days, $0.78 in the last 2, and nothing more since the names moved to the
+VM. The whole team in the last 2 days: $2.17, of which $1.29 the Pro
+licence.
 
 **GitHub.** The owner wrote "i have github pro". The account's own billing
 page, read that evening through the signed-in browser, lists the plan as
@@ -122,7 +130,12 @@ about 1–2 GB a month: at or a little past the allowance, which is cents.
    connect. The whole of it is the app's ADR-033: key id 2 made on the VM,
    app 0.22.1, site release `d56ec6a-1`, verified from outside. **The owner
    orders the machines to update; until one has 0.22.1 it cannot use the
-   Commander.**
+   Commander.** As of 2026-12-27 16:40 UTC no machine had: the site's
+   access log held seven fetches of the 0.22.1 installer, all the
+   release's own checks, and no app had read the manifest since that log
+   began at 11:53 UTC. An app looks for a new version at its start and
+   then every 24 hours, and a person presses Update (the app's ADR-008) —
+   or another machine orders it.
 4. **deepflux.space onto the VM.** `dl.deepflux.space` given to the DeepFlux
    project's production deployment — the one that already held the files, so
    nothing was uploaded or built — and proven: both installers 200 with
@@ -179,9 +192,14 @@ about 1–2 GB a month: at or a little past the allowance, which is cents.
 Each of these deletes or changes something of the owner's that was not
 named, or is a choice between options; none was done.
 
-1. **The Vercel project `remote-signaling`** — $24.84 of the last 30 days,
-   half of the team's usage. The VM runs a `signaling` service of the
-   owner's own. Delete the project, and the bill is the Pro fee alone.
+1. **The Vercel project `remote-signaling`** — idle since about December
+   20, so on Pro its deletion saves nothing today. It matters for item 12:
+   it is the one always-on function left on the team, and an always-on
+   function is what ran up 1,256 GB-hours in December's cycle (the old
+   DeepMulti kits polled it every 2.5 seconds). The app's code
+   (`apps/desktop/src-tauri/src`) names no signaling address any more
+   (ADR-020); what called it 216 times in the last 7 days was not looked
+   up. A `signaling` service of the owner's own also runs on the VM.
 2. **The Vercel project `tracker`** — no longer in the path. Its environment
    still holds the owner's model key, the retired ticket key and a dead
    database password; a stale production deployment is still aliased to
@@ -207,6 +225,18 @@ named, or is a choice between options; none was done.
 11. **The VM's monthly traffic** is expected at about 1–2 GB against 1 GB
     included. A week's reading of `/sys/class/net/ens4/statistics/tx_bytes`
     says whether it is over, and by how much (cents a GB).
+12. **The plan itself.** On Pro the team now costs the $20 fee and cents.
+    The free Hobby plan is within reach again — read on
+    `vercel.com/docs/plans/hobby` on 2026-12-27: 100 GB of transfer a
+    month (32.49 GB measured in the last 30), 1,000,000 function requests,
+    360 GB-hours of provisioned memory, 1,000,000 CDN requests; and when
+    an allowance is exceeded, in most cases the feature waits 30 days —
+    the team's deployments were disabled within hours the last time it
+    was on Hobby, on December 27. Two conditions: `remote-signaling` gone
+    (item 1), and the installers' transfer kept under 100 GB (a GitHub
+    Release is the free place if it grows; *Releases*, above). Not on the
+    page that was read: build minutes, and the plan's terms. The owner
+    turned Pro on themselves that evening, so this is stated, not done.
 
 ## Traps met, each written where it belongs
 
@@ -221,3 +251,6 @@ named, or is a choice between options; none was done.
   the first screen over and over; look at it by scrolling.
 - A list of what a server needs, written from memory, left out three names
   (ADR-048; the deploy README now gives the search that derives it).
+- A 30-day total read as a running cost: `remote-signaling` looked like
+  half the bill and had been idle for a week — read usage by window before
+  calling anything a saving.

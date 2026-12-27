@@ -59,9 +59,26 @@ production values are unreadable for good. So:
   has. Without it the site works and Arzak's replies do not: the model route
   fails closed. It goes in with `deploy-vm/vm-site-set-model-key.sh`.
 - **Left out on purpose:** `ADMIN_TOKEN` (the old ModelSwarm admin routes are
-  off), the Upstash pair (the store on the VM is the only one),
-  `ACCOUNT_SIGNUP_OPEN` (closed, the code's default), the `RELAY_*` names (no
-  code reads them).
+  off), the Upstash pair (the store on the VM is the only one).
+- **Two statements of this record were wrong as first written, and one of
+  them cost six hours** (corrected 2026-12-27 evening; the app's ADR-033
+  has the whole of it):
+  - *"`RELAY_*` names (no code reads them)"* — false.
+    `app/api/v1/account/relay/ticket/route.ts` reads
+    `RELAY_TICKET_PRIVATE_KEY`, `RELAY_URL` and `RELAY_TICKET_KEY_ID`, and
+    answers 503 without them, by design. So from the move until 15:18 UTC
+    no ticket was issued and the Commander could not connect. A key cannot
+    be carried over from Vercel, so the key was made anew on the VM as key
+    id 2 (its private half in the env file there, never printed), the relay
+    was given its public half, and app 0.22.1 carries it; key id 1 is
+    retired.
+  - *"`ACCOUNT_SIGNUP_OPEN` (closed, the code's default)"* — the first
+    half is true and the second is not the reason: the sign-up route reads
+    that name, and website sign-up is closed on the VM only because the
+    name is not set. Whether to open it is the owner's.
+  - The list of what the server needs had been written from memory of the
+    routes. The deploy README now gives the search that derives it, and
+    the same search found nothing else missing without a default.
 - **Set:** `MODEL_ID` (`deepseek-v4-1-flash-1214`), `DEVICE_AUTO_APPROVE=1`
   (owner's decision of 2026-10-06), and `VERCEL_ENV=production` — a wart:
   `lib/account-database.mjs` still reads that name to know it is in

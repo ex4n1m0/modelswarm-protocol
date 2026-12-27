@@ -1,9 +1,13 @@
 # ADR-050: The owner's other sites on the same machine — n38worth.com and deepflux.space
 
-Status: n38worth.com **live** on the owner's VM since 2026-12-27. deepflux.space's
-VM half **installed and proven** the same day; its switch — the site's block
-in Caddy and the domain's one DNS record — waits on a decision of the
-owner's (*Open, for the owner*, first item).
+Status: as first written — n38worth.com **live** on the owner's VM since
+2026-12-27; deepflux.space's VM half **installed and proven** the same day,
+its switch waiting on a decision of the owner's. **Superseded the same
+evening by [ADR-051](ADR-051-three-sites-three-places.md):** deepflux.space
+is live on the VM since 15:47 UTC with its installers on Vercel's edge, and
+n38worth.com is back on Vercel since 16:10 UTC, its copy on the VM gone. The
+OnlyHumans website this record says was being migrated by its own session
+was deleted that day by the owner's order.
 
 ## The owner's words (2026-12-27)
 

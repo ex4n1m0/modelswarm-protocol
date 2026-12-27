@@ -17,6 +17,32 @@ this folder is how it is run.
 | the web server | Caddy, the block for `remote.deepflux.space` and `modelswarm.deepflux.space` in `/etc/caddy/Caddyfile`; its access log is `/var/log/caddy/deeparzak-site.log` |
 | the names | `remote` and `modelswarm` are `A` records to the VM, in the domain's DNS (hosted at Vercel DNS) |
 
+The env file holds these names: `ACCOUNT_DATABASE_URL`,
+`ACCOUNT_DATABASE_CA_B64`, `DM1_HUB_STORE_URL`, `DM1_HUB_STORE_TOKEN`,
+`MODEL_ID`, `MODEL_API_KEY`, `MSP_HUB_SEED`, `DEVICE_AUTO_APPROVE`,
+`VERCEL_ENV`, `RELAY_TICKET_PRIVATE_KEY`, `RELAY_URL` and
+`RELAY_TICKET_KEY_ID`. The list is derived, not remembered: search the
+site's own code for what it reads —
+
+```
+grep -rhoE "process\.env\.[A-Z0-9_]+|\benv\.[A-Z][A-Z0-9_]+|\benv\[[\"'][A-Z0-9_]+[\"']\]|\"[A-Z][A-Z0-9_]{2,}\"" app lib \
+  | grep -oE "\b[A-Z][A-Z0-9_]{2,}" | sort -u
+```
+
+— and for each name not in the file, read what the code does without it.
+(The first form alone is not enough: `lib/account-database.mjs` reads the
+certificate's name as `env.ACCOUNT_DATABASE_CA_B64`, through a parameter
+called `env`; and the store's names sit in a list of strings. The search
+above catches all three — it was run as written before it was put here.)
+On 2026-12-27 that search was done after the move, not before: the three
+`RELAY_*` names had been left out because a list written from memory said
+"no code reads them", the ticket route answered 503 for six hours, and the
+Commander could not connect (the app's ADR-033). What is left out on
+purpose: `ADMIN_TOKEN` (the admin routes stay off), the Upstash pair, and
+`ACCOUNT_SIGNUP_OPEN` — **website sign-up is closed until the owner
+decides otherwise**; one line in the file and a restart opens it. Every
+other name the code reads has a default or a substitute of its own.
+
 ## A release
 
 On the machine with the checkout (the three gates first: `tsc --noEmit`,

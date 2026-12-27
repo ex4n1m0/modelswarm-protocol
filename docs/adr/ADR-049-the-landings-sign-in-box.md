@@ -1,9 +1,9 @@
 # ADR-049: The landing's sign-in box — where the password goes between the landing and the browser client
 
-Status: **Built and verified** on 2026-12-27; the release it went live in is
-named under *The release record*, below. Ordered by the owner that day:
-"after deploying 0.22.0 also add the login user name and password to the
-landing page of deeparzak".
+Status: **Live** since 2026-12-27 12:45 UTC, as site release `27164c2-1`
+(the owner's VM; the record is at the end). Ordered by the owner that
+day: "after deploying 0.22.0 also add the login user name and password
+to the landing page of deeparzak".
 
 ## Context
 
@@ -115,8 +115,9 @@ were not read; four test pins held less than their titles said.
 ## Verified
 
 Commands, each with its own exit code, on the tree that shipped
-(2026-12-27): `tsc --noEmit` 0; `vitest run` 0 with a real local Postgres;
-`next build` 0. New: `tests/browser-handoff.test.ts` — the hand taken once
+(2026-12-27): `tsc --noEmit` 0; `vitest run` 0 with a real local Postgres
+(980 passed, 1 skipped — the live-hub test, as before); `next build` 0.
+New: `tests/browser-handoff.test.ts` — the hand taken once
 and only while fresh, a late one refused and said so, one hand per
 document; and, read off the two pages' source, that the box sends no
 request of its own, keeps nothing, runs no timer, cannot turn a password
@@ -194,4 +195,38 @@ One release: `ln -sfn /opt/deeparzak-site/releases/<previous>
 
 ## The release record
 
-Not yet released when this was written.
+The site only — the app stays at 0.22.0. Commit `27164c2`, release
+`27164c2-1` on the VM, live since 2026-12-27 12:45:56 UTC; the release
+before it, `d2bb39d-1`, is the way back. The pack carried this machine's
+own build (`FBoy2Wgi-R-9-NTGuUqtj`), made on the commit's tree: the pack
+script found no file differing from the commit, and both pages served
+carry that build id.
+
+Read back from outside after the deploy (`verify-site-landing-box.sh`,
+every line true): the landing carries one policy, `/remote`'s own text,
+and the account pages still none; the landing has exactly one form, and
+it is `method="dialog"`, with the two fields, their bounds and the line
+for a browser without script; every script the two pages name is served,
+and they carry the hand; `/remote` and its routes refuse no session as
+before; one sign-in with a name that has no account was refused (401,
+`invalid_credentials`, no cookie). The 0.22.0 checks
+(`verify-site-022.sh`) read true again on the same deploy: the manifest,
+the installer's whole download, the redirects, the retired installer
+gone.
+
+**In a real browser, on the live site** (2026-12-27, 12:50 UTC): the
+landing shows the box; a made-up name and a throwaway password, Sign in —
+the button said "working…" and could not be pressed again, the box
+emptied itself, the address became `/remote` in the **same document** (a
+marker left on the landing was still there), and `/remote`'s form said
+"invalid user name or password" with the name filled in and the password
+empty. No violation of the policy; no query in the address; no cookie
+visible to a script; the session storage empty; the local storage one
+key, the chat identity's. Back: the landing's box, both fields empty.
+Forward: `/remote`'s plain, empty form — the hand was taken once and is
+gone.
+
+**Not verified on the live site:** a right password through this door (it
+runs the same sign-in as `/remote`'s own form, which was tried on this
+machine against the production build, with a private account), and a
+browser ↔ computer exchange through it — the owner tests both.

@@ -10,9 +10,10 @@
 // project's other alias).
 export const SITE_URL = "https://remote.deepflux.space";
 export const SITE_NAME = "Deeparzak";
-// The tab's title says what the page's own title says; the description is the
-// owner's sentence about the product — the landing's first paragraph, word for
-// word — then the platform, as the description said before.
+// The tab's title says what the page's own title says; the description is
+// the owner's whole sentence about the product — the landing keeps its first
+// part, word for word, up to the dash (2026-12-28) — then the platform, as
+// the description said before.
 export const TITLE = "Deeparzak — Remote Control, by AI agent";
 export const DESCRIPTION =
   "Deeparzak puts an agent on every computer you own. Tell it what needs doing " +

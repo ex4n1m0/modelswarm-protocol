@@ -75,7 +75,7 @@ export default function SignIn() {
   return (
     <form method="dialog" className={styles.signIn} onSubmit={submit} aria-labelledby={styles.signInLead}>
       <p className={styles.signInLead} id={styles.signInLead}>
-        Use it from this browser
+        Sign in to your account
       </p>
       <div className={styles.signInRow}>
         <label className={styles.signInField}>
@@ -113,8 +113,8 @@ export default function SignIn() {
         <p className={styles.signInNote}>Signing in here needs this browser&apos;s scripting turned on.</p>
       </noscript>
       <p className={styles.signInNote}>
-        Your machines are listed and your chats open in this browser, with
-        nothing to install. The chats need a computer of your account online.
+        New here? Create your account on the app’s first screen. The chats
+        need a computer of your account online.
       </p>
     </form>
   );

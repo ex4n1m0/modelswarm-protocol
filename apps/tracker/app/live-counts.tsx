@@ -35,7 +35,7 @@ export function LiveCounts() {
   return (
     <p className={styles.counts}>
       <b>{counts.downloadsTotal.toLocaleString("en-US")}</b> download{counts.downloadsTotal === 1 ? "" : "s"} to
-      date — site clicks and in-app updates alike ·{" "}
+      date (site clicks and in-app updates){"\u00A0"}·{" "}
       <b>{counts.accounts.toLocaleString("en-US")}</b> account{counts.accounts === 1 ? "" : "s"}
     </p>
   );

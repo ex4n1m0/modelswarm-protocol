@@ -3,18 +3,21 @@
 // are plain anchors (they work with scripting off); this only adds
 // aria-current to the last section whose top has passed a third of the way
 // down the viewport, so the marker never costs a relayout.
+// Since 2026-12-28 four links and no "Source" one: the account is in the
+// first screen, so it needs no link, and the source is named where the
+// download is and in the footer.
 
 import { useEffect, useRef } from "react";
 import styles from "./landing.module.css";
 
 const SECTIONS: Array<[string, string]> = [
-  ["#window", "The window"],
   ["#how", "How it works"],
+  ["#setup", "Get started"],
   ["#commander", "The Commander"],
-  ["#holds", "Straight answers"],
+  ["#holds", "What to know"],
 ];
 
-export function SectionNav({ source }: { source: string }) {
+export function SectionNav() {
   const nav = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -58,7 +61,6 @@ export function SectionNav({ source }: { source: string }) {
           {label}
         </a>
       ))}
-      <a href={source}>Source</a>
     </nav>
   );
 }

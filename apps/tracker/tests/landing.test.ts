@@ -5,7 +5,8 @@
 // wrong silently: a class the stylesheet does not declare, a colour token
 // nobody defines, an image that is not in public/, a download link that is
 // not the manifest's. What the page does in a browser (hover, tap, the
-// section mark, lazy images) is checked by hand against the dev server.
+// section mark, lazy images, the first screen's two columns) is looked at
+// on the built page before every release (ADR-052).
 
 import { existsSync, readFileSync } from "node:fs";
 import { join, dirname } from "node:path";
@@ -16,6 +17,14 @@ import manifest from "../public/latest.json";
 const appRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (relative: string) => readFileSync(join(appRoot, relative), "utf8");
 const PAGE_FILES = ["app/page.tsx", "app/section-nav.tsx", "app/live-counts.tsx", "app/sign-in.tsx"];
+// The page's words, as a visitor can meet them: its comments out (a line
+// comment, a JSX comment), and the whitespace folded — a sentence in the JSX
+// runs across lines.
+const pageWords = () =>
+  read("app/page.tsx")
+    .replace(/\{\/\*[\s\S]*?\*\/\}/g, " ")
+    .replace(/^\s*\/\/.*$/gm, " ")
+    .replace(/\s+/g, " ");
 
 describe("Deeparzak landing", () => {
   it("every class the page uses is declared in its stylesheet", () => {
@@ -46,16 +55,17 @@ describe("Deeparzak landing", () => {
 
     expect(page.match(/<h1\b/g)).toHaveLength(1);
 
-    // Every anchor that reads the manifest takes its url — three of them.
+    // Every anchor that reads the manifest takes its url — three of them
+    // (the header, the first screen, the end of the page).
     const fromManifest = [...page.matchAll(/href=\{([^}]*)\}/g)]
       .map((m) => m[1])
       .filter((expr) => expr.includes("manifest"));
     expect(fromManifest).toEqual(["manifest.url", "manifest.url", "manifest.url"]);
 
-    // Eight: the mark in the header, the window on the ink, the three crops
-    // of one task, the Commander, the dark shot, and the mark at the end.
+    // Seven: the mark in the header, the window, the three crops of one
+    // task, the Commander, and the mark at the end.
     const images = page.match(/<img\b[\s\S]*?\/>/g) ?? [];
-    expect(images.length).toBe(8);
+    expect(images.length).toBe(7);
     for (const tag of images) {
       expect(tag).toMatch(/\salt="/);
       const src = / src="(\/[^"]*)"/.exec(tag)?.[1];
@@ -65,8 +75,7 @@ describe("Deeparzak landing", () => {
 
     // A picture's denser copies (srcSet) exist, and each has the proportions
     // of the copy the page names in src — so a picture keeps one shape at
-    // every density; the closing line is set in the drawing's sky and moves
-    // with its height. A copy that is its own file is N times it; a box
+    // every density. A copy that is its own file is N times it; a box
     // written in the markup has the same proportions too. (The three crops
     // are one file, named twice: the 2x of their own box.)
     const size = (file: string): [number, number] => {
@@ -98,7 +107,7 @@ describe("Deeparzak landing", () => {
     // One address, read by both cards, with its size.
     expect(page.includes('const SHARE_IMAGE = "/og-image.png";')).toBe(true);
     expect(page.includes("const shareImage = { url: SHARE_IMAGE, width: 1200, height: 630 };")).toBe(true);
-    expect(page.includes("images: [{ ...shareImage, type: \"image/png\" }]")).toBe(true);
+    expect(page.includes('images: [{ ...shareImage, type: "image/png" }]')).toBe(true);
     expect(page.includes('card: "summary_large_image"')).toBe(true);
     expect(page.includes("images: [shareImage]")).toBe(true);
     // A page's openGraph replaces the layout's (Next 15): the address, the
@@ -120,69 +129,109 @@ describe("Deeparzak landing", () => {
   });
 
   it("says what the app does since 0.21.0: no per-machine switch, and Sign out in the Config menu", () => {
-    // Whitespace is folded first: a sentence in the JSX runs across lines.
-    const page = read("app/page.tsx").replace(/\s+/g, " ");
+    const page = pageWords();
     // The copy that described the switch every machine used to have. (The
     // Commander's own Settings switch is another thing, and stays.)
     for (const gone of ["while its switch is on", "switch is on", "an on/off switch", "each with an on switch"]) {
       expect(page.includes(gone), gone).toBe(false);
     }
     // The Config menu's own sentence names Sign out, which it holds since
-    // the same release.
+    // the same release (a row of the table since 2026-12-28).
     const configMenu = /The Config menu holds[^.]*\./.exec(page)?.[0] ?? "";
     expect(configMenu).toContain("Sign out");
   });
 
-  it("tells of the browser client since 0.22.0: one way in, and the chat not scoped to machines alone", () => {
-    const page = read("app/page.tsx").replace(/\s+/g, " ");
+  it("tells of the browser client since 0.22.0: one way in, and the chat sealed with the browser named", () => {
+    const page = pageWords();
     // The way in, once: the page this site serves, by a relative link —
     // never a download link, so the three that read the manifest stay three.
     expect(page.match(/href="\/remote"/g)).toHaveLength(1);
     for (const said of [
-      "From any browser, too.",
-      'Sign in at <a href="/remote">remote.deepflux.space/remote</a>{" "} for the list of your machines,',
-      "nothing to install.",
-      "The Commander is in the app only.",
+      "Your machines, chats and Arzak at <a href=\"/remote\">remote.deepflux.space/remote</a> — nothing to install.",
+      "The browser client runs in a current browser, with no Commander; its messages travel by the server’s mailbox — sealed, but never straight to a machine.",
+      "need a computer of your account online: a computer opens the room, and each agent answers from its own machine.",
+      // The browser's own sign-in, in true words (a copy review,
+      // 2026-12-27): its real length, and that closing the tab does not
+      // end it.
+      "shows the site its name in the chat and when its tab was last seen. Its sign-in lasts until Sign out is pressed there, or for 14 days; closing the tab does not end it.",
     ]) {
       expect(page.includes(said), said).toBe(true);
     }
-    // The people's chat is sealed between machines AND a browser signed in
-    // on the site — said three times: where the first shot is explained, in
-    // the technical table, and under "Straight answers"; never as between
-    // machines alone again.
-    expect(page.match(/a browser signed in on the site/g)).toHaveLength(3);
-    expect(page).not.toContain("end-to-end encrypted between its machines. Agents stay out.");
-    expect(page).not.toContain("end-to-end encrypted between the machines.");
-    // The site is four things now; and its limits name the browser's own —
-    // in true words (a copy review, 2026-12-27): the sign-in's real length,
-    // that a computer must be on, and that Windows is the app's limit.
-    expect(page.includes("The site is four things — the account server, the model&apos;s door, the download, and the browser client.")).toBe(true);
-    expect(page).not.toContain("The site is three things");
-    for (const said of [
-      "The browser client has no Commander, and its messages travel by the server&apos;s mailbox — sealed, but never straight to a machine. And the chats need a computer of the account online: a computer opens the room, and each agent answers from its own machine.",
-      "while a browser is signed in to the site, that browser&apos;s name in the chat and when its tab was last seen. A browser&apos;s sign-in lasts until Sign out is pressed there, or for 14 days; closing the tab does not end it.",
-      "The app is 64-bit Windows only. The browser client runs in a current browser, with nothing installed.",
+    // The people's chat is sealed between the machines AND a browser signed
+    // in on the site — where the account panel says it, and in the
+    // technical table; never as between machines alone again.
+    expect(page.match(/a browser signed in on the site/g)).toHaveLength(2);
+    for (const alone of [
+      "end-to-end encrypted between its machines",
+      "end-to-end encrypted between the machines of the account.",
+      "sealed between your machines —",
     ]) {
-      expect(page.includes(said), said).toBe(true);
+      expect(page.includes(alone), alone).toBe(false);
     }
+    // What the site may say about privacy (ADR-052): the site "relays
+    // without reading" — it is the site's code that reads nothing, not a
+    // property of the protocol, and "cannot read" was an overclaim found
+    // twice on this page. And "encrypted" is not the page's word: "sealed".
+    expect(page).not.toMatch(/cannot read/i);
+    expect(page).not.toContain("end-to-end encrypted");
     // The browser's room has no Stop: the sentence scopes itself to the app.
     expect(page).not.toContain("The Stop button works from every chat window.");
     expect(page.match(/The Stop button works from every chat window in the app\./g)?.length).toBe(2);
   });
 
-  it("has the sign-in box since 2026-12-27 (the owner's order): inside the account's note, on the first screen", () => {
+  it("has the sign-in box since 2026-12-27 (the owner's order): in the account panel, on the first screen", () => {
     const page = read("app/page.tsx");
-    // The page's third client island, in the lane that says why there is an
-    // account — and above the window, so it is on the first screen.
+    // The page's third client island, in the account panel of the first
+    // screen — under what the account gives, and above every other section.
     expect(page).toContain('import SignIn from "./sign-in";');
-    const note = page.indexOf("className={styles.accountBody}");
+    const panel = page.indexOf("className={styles.account}");
+    const benefits = page.indexOf("className={styles.benefits}");
     const box = page.indexOf("<SignIn />");
-    expect(note).toBeGreaterThan(-1);
-    expect(box).toBeGreaterThan(note);
-    expect(box).toBeLessThan(page.indexOf("</div>", note));
-    expect(box).toBeLessThan(page.indexOf('id="window"'));
+    expect(panel).toBeGreaterThan(-1);
+    expect(benefits).toBeGreaterThan(panel);
+    expect(box).toBeGreaterThan(benefits);
+    expect(box).toBeLessThan(page.indexOf("</section>", panel));
+    expect(panel).toBeLessThan(page.indexOf('id="how"'));
     // Still one LINK to /remote: the box moves the page itself, it is no
     // anchor (what it does with the fields is tests/browser-handoff.test.ts).
     expect(page.match(/href="\/remote"/g)).toHaveLength(1);
+  });
+
+  it("says the account is required first, and what it gives (the owner's word of 2026-12-28)", () => {
+    const page = read("app/page.tsx");
+    // In the first screen, before any other section: that an account is
+    // required, then what it is.
+    const first = page.indexOf("className={styles.first}");
+    const eyebrow = page.indexOf(">Account required<");
+    const title = page.indexOf("One account. Every computer you own.");
+    expect(eyebrow).toBeGreaterThan(first);
+    expect(title).toBeGreaterThan(eyebrow);
+    expect(title).toBeLessThan(page.indexOf('id="how"'));
+    // Three benefits, no more: one sign-in, any browser, private.
+    const labels = [...page.matchAll(/"((?:One sign-in|Any browser|Private)\.)",/g)].map((m) => m[1]);
+    expect(labels).toEqual(["One sign-in.", "Any browser.", "Private."]);
+    expect(page).toContain("const BENEFITS: Array<[string, ReactNode]> = [");
+    // What it says about privacy keeps to what the site's code does: a
+    // hash of the password is kept, and the machines' chat, tasks and files
+    // are relayed unread — the people's chat by its own name. The browser
+    // client is party to the chat and the tasks (it derives the account
+    // key), never to the Commander's files: a fact check, 2026-12-28.
+    const words = pageWords();
+    expect(words).toContain(
+      "The site keeps only a hash of your password. Your Only Humans Chat and tasks are sealed between your machines and a browser signed in on the site, files between your machines — the site relays all three without reading.",
+    );
+    // The page does not call the app open source: its repository is public
+    // and carries no licence (a fact check, 2026-12-28).
+    expect(words).not.toMatch(/open source/i);
+    // The Commander's delete in true words: a drive whose Recycle Bin is off
+    // gets a delete for good, and the question says so (the owner's ruling
+    // of 2026-12-22, the app's ADR-025) — said where the Commander is and
+    // in the table.
+    expect(words.match(/for good: the question says which/g)).toHaveLength(2);
+    expect(words).not.toContain("It goes to the Recycle Bin, and never overwrites");
+    // The owner's sentence, word for word up to its dash.
+    expect(words).toContain(
+      "Deeparzak puts an agent on every computer you own. Tell it what needs doing and the agent on that machine takes over its keyboard, mouse and apps, does the work, and reports back.",
+    );
   });
 });

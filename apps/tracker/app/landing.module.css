@@ -1,16 +1,19 @@
-/* Deeparzak landing — the page's own blocks (redesign, 2026-12-22).
+/* Deeparzak landing — the page's own blocks (streamlined 2026-12-28, ADR-052).
    Everything the page lays out lives here; the colors are the .dz scope's
    tokens in globals.css (the mark's paper, ink and browns), so nothing in
    this file names a color.
-   Three things carry the page: what it is, said once at the top; the real
-   window on the ink — cream on the page's own cream would sink, and it is
-   the one thing the first screen must show; and the mark, wide, at the end.
-   Between them every section is a heading in the display face, a line or
-   two, and a picture. The technical table waits one press away.
+   The first screen is two things side by side: what the product is and the
+   way in, on the paper — and the account, on the ink, inverted: that it is
+   required, what it gives, and the sign-in box. Under it the real window,
+   then four sections, each a heading in the display face, a line or two
+   and a picture. The technical table waits one press away; the mark, wide,
+   ends the page.
    The shared rules in globals.css that this page still meets (nav,
    section, h2, table, footer) are each overridden by class below. */
 
 .page {
+  /* The account panel's share of the first screen. */
+  --panel: clamp(19rem, 34vw, 30rem);
   font-family: var(--sans);
   font-size: 1.0625rem;
   line-height: 1.6;
@@ -110,19 +113,42 @@
   border-radius: 0.5rem;
 }
 
-/* ---------- the first screen ---------- */
-.hero {
-  padding: 4rem 0 3.25rem;
+/* ---------- the first screen: the paper and the ink ---------- */
+/* Two columns: what the product is and its window, then the account. The
+   row is as wide as the page's own content plus the panel, and centered;
+   the left column's text starts where the header's does (the .wrap's
+   content edge: its width less its padding, halved), whatever the panel's
+   width. Percentages are of this row, never of the viewport, so a scroll
+   bar shifts nothing. The panel spans both rows of its column. */
+.first {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, var(--panel));
+  /* The page's left edge, on the row itself: a percentage of a GRID ITEM is
+     of its column, not of the page (found by the design audit, 2026-12-28:
+     the title stood at the page's margin, 120px left of the brand). A
+     percentage here is of the page, so the row's own cap is taken first:
+     on a screen wider than the cap the row is centered, and its text still
+     starts where the header's does. */
+  padding-left: max(1.5rem, calc((min(100%, 120rem) - 72rem) / 2));
+  max-width: 120rem;
+  margin: 0 auto;
+}
+.say,
+.window {
+  grid-column: 1;
+  padding-right: clamp(2rem, 5vw, 5rem);
+}
+.say {
+  grid-row: 1;
+  padding-top: 3.25rem;
 }
 /* What the product is, in the display face: what it is, then — in the
    mark's other ink — how. Two short lines ("Remote Control" over
-   "by AI agent"), so they are set large, to carry the weight the longer
-   title had. The break between them is the title's own on a wide screen;
-   a phone breaks before the brown phrase and balances its lines. */
+   "by AI agent"). */
 .title {
   margin: 0;
   font-family: var(--font-display);
-  font-size: clamp(2.75rem, 1rem + 7.25vw, 7.5rem);
+  font-size: clamp(2.75rem, 1rem + 5vw, 6rem);
   font-weight: 400;
   line-height: 1.04;
   letter-spacing: -0.03em;
@@ -134,172 +160,39 @@
 .means {
   color: var(--brown-text);
 }
-@media (min-width: 861px) {
+@media (min-width: 641px) {
   .titleBreak {
     display: inline;
   }
 }
-@media (max-width: 860px) {
-  /* Without the wide break, the brown phrase wraps as one piece — never
+@media (max-width: 640px) {
+  /* Without the break, the brown phrase wraps as one piece — never
      "… Remote Control by / AI agent". */
   .means {
     display: inline-block;
   }
 }
-/* The owner's own sentence at the left, the way in at the right — both from
-   the same top line, so the buttons stand level with the sentence they
-   follow. The note about the account goes under the sentence, in its lane;
-   on a phone the lanes stack in the order the markup has them (sentence,
-   buttons, note), so the way in stays in the first screen. */
-.heroRow {
-  display: grid;
-  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
-  grid-template-areas:
-    "lede actions"
-    "account actions";
-  gap: 1.5rem 3rem;
-  align-items: start;
-  margin-top: 1.75rem;
-}
 .lede {
-  grid-area: lede;
-  max-width: 56ch;
-  margin: 0;
+  max-width: 36rem;
+  margin: 1.5rem 0 0;
   font-size: 1.25rem;
-  line-height: 1.5;
+  line-height: 1.45;
   color: var(--ink);
 }
-/* Why an account, and why it is safe — one note under the sentence: a rule
-   in the ochre marks it as an aside, nothing boxes it. Two short parts:
-   the need in the page's ink, then the reasons. */
-.account {
-  grid-area: account;
-  max-width: 56ch;
-  padding-left: 1.125rem;
-  border-left: 2px solid var(--ochre);
-  font-size: 1rem;
-  line-height: 1.55;
-  color: var(--ink-2);
-}
-.accountLead,
-.accountBody {
-  margin: 0;
-}
-.accountLead {
+/* The part of the owner's sentence that follows its dash, in ten words. */
+.anywhere {
+  max-width: 36rem;
+  margin: 0.875rem 0 0;
+  font-size: 1.125rem;
   font-weight: 600;
-  color: var(--ink);
-}
-.accountBody {
-  margin-top: 0.35rem;
-}
-/* The sign-in box, under the account's note in the first screen (the
-   owner's order of 2026-12-27: the login on the landing page). It collects
-   the two fields and moves to the browser client — app/sign-in.tsx. Flat,
-   in the page's own inks, as the rest: the black ink for the button and
-   what is typed, the brown for the labels. A field's rule is the label's
-   own brown, darker than the borders of the page: a paper box on the page's
-   paper has that rule for its only boundary, and it must be told from the
-   paper at a glance (three to one or more — the page's --border is under
-   two). */
-.signIn {
-  margin-top: 1.25rem;
-}
-.signInLead {
-  margin: 0 0 0.65rem;
-  font-weight: 600;
-  color: var(--ink);
-}
-.signInRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto;
-  gap: 0.6rem;
-  align-items: end;
-  max-width: 34rem;
-}
-.signInField {
-  display: grid;
-  gap: 0.3rem;
-  min-width: 0;
-}
-.signInLabel {
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  line-height: 1.45;
   color: var(--brown-text);
 }
-.signInInput {
-  width: 100%;
-  min-height: 2.75rem;
-  padding: 0.45rem 0.8rem;
-  background: var(--paper);
-  border: 1px solid var(--brown-text);
-  border-radius: 0.625rem;
-  color: var(--ink);
-  font: inherit;
-  font-size: 1rem;
-}
-.signInInput:hover {
-  border-color: var(--ink);
-}
-.signInInput:focus-visible,
-.signInButton:focus-visible {
-  outline: 2px solid var(--brown-deep);
-  outline-offset: 2px;
-}
-.signInButton {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 2.75rem;
-  padding: 0.45rem 1.3rem;
-  background: var(--ink);
-  border: 1px solid var(--ink);
-  border-radius: 0.625rem;
-  color: var(--paper);
-  font: inherit;
-  font-size: 1rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.signInButton:hover {
-  background: var(--brown-deep);
-  border-color: var(--brown-deep);
-}
-/* While the move to the browser client is on its way: not to be pressed
-   again for the same hand. */
-.signInButton:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-.signInNote {
-  max-width: 34rem;
-  margin: 0.65rem 0 0;
-  font-size: 0.9375rem;
-  line-height: 1.5;
-  color: var(--ink-2);
-}
-/* Between a phone and a desk the account's lane is at its narrowest: two
-   fields side by side, the button under them both. (On a phone, one field
-   per row — the rule at the end of this file.) */
-@media (min-width: 641px) and (max-width: 1000px) {
-  .signInRow {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  }
-  .signInButton {
-    grid-column: 1 / -1;
-  }
-}
 .actions {
-  grid-area: actions;
   display: grid;
-  gap: 0.9rem;
-  justify-items: start;
-}
-.cta {
-  display: flex;
-  flex-wrap: wrap;
   gap: 0.75rem;
+  justify-items: start;
+  margin-top: 1.75rem;
 }
 .primary {
   display: inline-flex;
@@ -319,24 +212,8 @@
   background: var(--brown-deep);
   border-color: var(--brown-deep);
 }
-.secondary {
-  display: inline-flex;
-  align-items: center;
-  min-height: 3rem;
-  padding: 0.7rem 1.4rem;
-  border: 1px solid var(--border);
-  border-radius: 0.625rem;
-  color: var(--ink);
-  font-size: 1rem;
-  font-weight: 600;
-  text-decoration: none;
-}
-.secondary:hover {
-  border-color: var(--ink);
-}
 /* The shared a:focus-visible sets a 4px radius; a button keeps its own. */
-.primary:focus-visible,
-.secondary:focus-visible {
+.primary:focus-visible {
   border-radius: 0.625rem;
 }
 .meta {
@@ -361,68 +238,198 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* ---------- the window, on the ink ---------- */
-.stage {
-  margin-top: 2.5rem;
-  padding: 3.25rem 0 3rem;
+/* The account, on the ink: the one thing a visitor must have, said first
+   and in the page's own inks inverted. An eyebrow says it is required; the
+   display face says what it is; three lines say what it gives; the sign-in
+   box is the way in. */
+.account {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  padding: 4rem clamp(1.5rem, 3vw, 2.75rem) 3.5rem clamp(1.5rem, 3vw, 2.5rem);
   background: var(--ink);
   color: var(--paper);
-  scroll-margin-top: 5rem;
 }
-.stageHead {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 0.5rem 2rem;
-  margin-bottom: 1.5rem;
-}
-.stageTitle {
-  display: block;
+.accountEyebrow {
   margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--paper-2);
+}
+.accountTitle {
+  display: block;
+  margin: 0.6rem 0 0;
   font-family: var(--font-display);
-  font-size: 1.75rem;
+  font-size: clamp(1.75rem, 1.25rem + 1.4vw, 2.375rem);
   font-weight: 400;
-  line-height: 1.2;
-  letter-spacing: -0.015em;
+  line-height: 1.12;
+  letter-spacing: -0.02em;
   text-transform: none;
   color: var(--paper);
 }
-.stageTitle::after {
+.accountTitle::after {
   content: none;
 }
-.stageMeta {
-  max-width: 46ch;
-  margin: 0;
-  font-size: 0.9375rem;
+.benefits {
+  display: grid;
+  margin: 1.5rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+.benefits li {
+  padding: 1.2rem 0;
+  border-top: 1px solid var(--rule-on-ink);
+  font-size: 1rem;
   line-height: 1.5;
-  text-align: right;
+  color: var(--paper-2);
+}
+.benefits b {
+  color: var(--paper);
+  font-weight: 650;
+}
+/* The one way in to the browser client by link, on the ink: paper, not the
+   page's brown, which does not read there. */
+.account a {
+  color: var(--paper);
+  text-decoration-color: var(--paper-2);
+}
+.account a:hover {
+  text-decoration-color: var(--paper);
+}
+.account a:focus-visible {
+  outline-color: var(--paper);
+}
+/* The sign-in box (the owner's order of 2026-12-27: the login on the
+   landing page). It collects the two fields and moves to the browser
+   client — app/sign-in.tsx. On the ink everything is inverted: the fields
+   and the button are paper, what is typed is ink, the labels a muted
+   paper. A field's boundary is its fill (eleven to one against the ink),
+   so it takes no rule of its own. The button stands full width under the
+   two fields: the panel's one action. */
+.signIn {
+  margin-top: 0;
+  padding-top: 2rem;
+  border-top: 1px solid var(--rule-on-ink);
+}
+.signInLead {
+  margin: 0 0 0.875rem;
+  font-size: 1.125rem;
+  font-weight: 600;
   color: var(--paper);
 }
-.stageShot {
-  display: block;
-  width: min(100%, 64.5rem);
-  height: auto;
-  margin: 0 auto;
-  border-radius: 0.5rem;
+.signInRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 0.7rem;
+  align-items: end;
 }
-/* The shot's three panes, named under it. */
+.signInField {
+  display: grid;
+  gap: 0.3rem;
+  min-width: 0;
+}
+.signInLabel {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--paper-2);
+}
+.signInInput {
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.45rem 0.8rem;
+  background: var(--paper);
+  border: 1px solid var(--paper);
+  border-radius: 0.5rem;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+}
+.signInInput:hover {
+  border-color: var(--paper-2);
+}
+/* A paper ring two pixels off a paper field: the ink between them is what
+   shows it. */
+.signInInput:focus-visible,
+.signInButton:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+}
+.signInButton {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  grid-column: 1 / -1;
+  width: 100%;
+  min-height: 3rem;
+  padding: 0.45rem 1.3rem;
+  background: var(--paper);
+  border: 1px solid var(--paper);
+  border-radius: 0.5rem;
+  color: var(--ink);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.signInButton:hover {
+  background: var(--paper-2);
+  border-color: var(--paper-2);
+}
+/* While the move to the browser client is on its way: not to be pressed
+   again for the same hand. */
+.signInButton:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+.signInNote {
+  margin: 0.875rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--paper-2);
+}
+
+/* ---------- the window, in the first screen ---------- */
+.window {
+  grid-row: 2;
+  align-self: start;
+  padding-top: 2rem;
+  padding-bottom: 2.5rem;
+  scroll-margin-top: 5rem;
+}
+/* The top of the real window, on the paper: a hairline is its edge. */
+.windowShot {
+  display: block;
+  width: 100%;
+  height: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.625rem;
+}
+.windowMeta {
+  margin: 0.6rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+/* The shot's three panes, named under it — left, middle, right. */
 .notes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 1.25rem 2rem;
-  max-width: 64.5rem;
-  margin: 1.75rem auto 0;
+  gap: 0.9rem 1.5rem;
+  margin: 1rem 0 0;
   padding: 0;
   list-style: none;
 }
 .note {
   font-size: 0.9375rem;
-  line-height: 1.55;
-  color: var(--paper);
+  line-height: 1.5;
+  color: var(--ink-2);
 }
 .note b {
   font-weight: 650;
+  color: var(--ink);
 }
 .noteNo {
   display: inline-flex;
@@ -431,11 +438,12 @@
   width: 1.375rem;
   height: 1.375rem;
   margin-right: 0.5rem;
-  border: 1px solid var(--paper);
+  border: 1px solid var(--ink);
   border-radius: 50%;
   font-size: 0.8125rem;
   font-weight: 600;
   line-height: 1;
+  color: var(--ink);
 }
 
 /* ---------- every section: a heading, a line, a picture ---------- */
@@ -466,21 +474,6 @@
   font-size: 1.125rem;
   line-height: 1.55;
   color: var(--ink-2);
-}
-.sub {
-  max-width: 30ch;
-  margin: 3.5rem 0 0;
-  font-size: 1.375rem;
-  font-weight: 650;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-.block {
-  margin-top: 3.5rem;
-}
-.block > .sub:first-child {
-  margin-top: 0;
 }
 
 /* ---------- one task, in three crops of the real window ---------- */
@@ -631,17 +624,6 @@
   font-weight: 650;
 }
 
-/* ---------- the two looks: the words beside the dark shot ---------- */
-.looks {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-  gap: 2rem;
-  align-items: center;
-}
-.looks .figure {
-  margin-top: 0;
-}
-
 /* ---------- three steps to set up, each under its own rule ---------- */
 .steps {
   display: grid;
@@ -679,127 +661,29 @@
   color: var(--ink-2);
 }
 
-/* ---------- straight answers ---------- */
-.trust {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 2.25rem 2rem;
+/* ---------- what to know: a term, and what it means ---------- */
+.know {
   margin-top: 2rem;
-  padding: 0;
-  list-style: none;
-}
-.trust h3 {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  font-size: 1.25rem;
-  font-weight: 650;
-  line-height: 1.3;
-  letter-spacing: -0.01em;
-  color: var(--ink);
-}
-.trust h3 svg {
-  flex: none;
-  color: var(--brown-text);
-}
-.trust ul {
-  margin-top: 0.85rem;
-  padding: 0;
-  list-style: none;
-}
-.trust ul li {
-  position: relative;
-  padding-left: 1.1rem;
-  font-size: 1rem;
-  line-height: 1.55;
-  color: var(--ink);
-}
-.trust ul li + li {
-  margin-top: 0.6rem;
-}
-.trust ul li::before {
-  content: "";
-  position: absolute;
-  top: 0.78em;
-  left: 0;
-  width: 0.5rem;
-  height: 1px;
-  background: var(--ochre);
-}
-.trustItem {
-  padding-top: 1rem;
   border-top: 1px solid var(--ink);
 }
-
-/* ---------- how a task moves: three lanes ---------- */
-.lanes {
-  position: relative;
+.know > div {
   display: grid;
-  grid-template-columns: 1.75rem minmax(0, 1fr) 3.5rem minmax(0, 1.2fr) 3.5rem minmax(0, 1fr);
-  column-gap: 0;
-  row-gap: 0.5rem;
-  margin-top: 1.5rem;
+  grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+  gap: 0.2rem 2.5rem;
+  padding: 1rem 0;
+  border-bottom: 1px solid var(--border-soft);
 }
-/* The account server's lane is one band, header to last row: it starts
-   after the number column and the first gutter (1.75 + 3.5rem) and takes
-   1.2 of the 3.2 shares the lanes split. */
-.lanes::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: calc(5.25rem + (100% - 8.75rem) / 3.2);
-  width: calc((100% - 8.75rem) * 1.2 / 3.2);
-  border-radius: 0.5rem;
-  background: var(--tint);
-}
-.lanes > * {
-  position: relative;
-}
-/* A lane's head is a rail box — the same language as the machine list. */
-.laneHead {
-  padding: 0.55rem 0.85rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--paper);
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.know dt {
+  font-size: 1.0625rem;
+  font-weight: 650;
+  line-height: 1.4;
   color: var(--ink);
 }
-.rowNo {
-  align-self: center;
-  font-family: var(--mono);
-  font-size: 0.875rem;
-  text-align: center;
-  color: var(--brown-text);
-}
-.cell {
-  padding: 0.7rem 0.85rem;
-  border: 1px solid var(--border);
-  border-radius: 0.5rem;
-  font-size: 0.875rem;
+.know dd {
+  margin: 0;
+  font-size: 1rem;
   line-height: 1.55;
-  color: var(--ink);
-}
-.link {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--ochre);
-}
-.link svg {
-  width: 2.5rem;
-  height: 0.75rem;
-}
-.linkBack svg {
-  transform: scaleX(-1);
-}
-/* Phones: the same five steps as plain sentences. */
-.flow {
-  display: none;
+  color: var(--ink-2);
 }
 
 /* ---------- the depth, one press away ---------- */
@@ -893,9 +777,9 @@
 }
 
 /* ---------- the end: the mark, wide, and the way in ---------- */
-/* The drawing is already flat on the page's exact paper (see the note at the
-   top of page.tsx), so the plate is only its own size: no box, no blend, no
-   crop. It is capped at 100rem wide — 792px tall — so it stays within one
+/* The drawing is already flat on the page's exact paper (see the note at
+   the top of page.tsx), so the plate is only its own size: no box, no blend,
+   no crop. It is capped at 100rem wide — 792px tall — so it stays within one
    screen's height on a large monitor and, as its paper is the page's, the
    cap leaves no visible edge. It is capped by the screen's height too: at
    165vh the plate is 81.6vh tall, and at the very end of the page — where
@@ -953,6 +837,20 @@
   padding-bottom: 2rem;
 }
 
+/* ---------- wide screens ---------- */
+/* From 1700px the left column is wide enough for its window to outgrow the
+   panel: the window is capped, and the panel breathes a little more. */
+@media (min-width: 1700px) {
+  .windowShot {
+    max-width: 60rem;
+  }
+  .benefits li {
+    padding: 1.4rem 0;
+    font-size: 1.0625rem;
+    line-height: 1.55;
+  }
+}
+
 /* ---------- narrow screens ---------- */
 @media (max-width: 1000px) {
   .toc {
@@ -975,34 +873,33 @@
     margin-right: auto;
   }
 }
-/* Below this the three lanes are too narrow for their sentences: the
-   same five steps read as a list. */
-@media (max-width: 960px) {
-  .lanes {
-    display: none;
+/* Below this the two columns stack, and the account comes first, right
+   under the way in: what the product is, the account across the whole
+   width, then its window. */
+@media (max-width: 900px) {
+  .first {
+    grid-template-columns: minmax(0, 1fr);
+    /* Stacked, each block carries the page's margin itself, so the account
+       panel's ink runs from edge to edge. */
+    padding-left: 0;
   }
-  .flow {
-    display: grid;
-    margin-top: 1.25rem;
-    padding: 0;
-    list-style: none;
+  .say {
+    padding: 2.5rem 1.5rem 2.25rem;
   }
-  .flow li {
-    position: relative;
-    padding: 0.7rem 0.85rem 0.7rem 2.6rem;
-    border: 1px solid var(--border);
-    border-radius: 0.5rem;
-    font-size: 0.875rem;
-    line-height: 1.55;
-    color: var(--ink);
+  .account {
+    grid-column: 1;
+    grid-row: 2;
+    padding: 2.5rem 1.5rem;
   }
-  .flow li + li {
-    margin-top: 0.5rem;
+  .window {
+    grid-row: 3;
+    padding: 2rem 1.5rem 2.5rem;
   }
-  .flow .rowNo {
-    position: absolute;
-    top: 0.75rem;
-    left: 0.85rem;
+  /* With the panel across the page, its lines would run long: the three
+     benefits and the box keep a reading width, at the left. */
+  .benefits,
+  .signIn {
+    max-width: 36rem;
   }
 }
 @media (max-width: 860px) {
@@ -1027,28 +924,6 @@
   .download {
     margin-left: auto;
   }
-  .hero {
-    padding: 2.5rem 0;
-  }
-  .heroRow {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-areas:
-      "lede"
-      "actions"
-      "account";
-    gap: 1.5rem;
-  }
-  .stage {
-    margin-top: 1.5rem;
-    padding: 2.5rem 0;
-  }
-  .stageMeta {
-    text-align: left;
-  }
-  .notes {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1rem;
-  }
   /* The three moments read downward; the rein turns with them. */
   .story {
     grid-template-columns: minmax(0, 1fr);
@@ -1070,20 +945,8 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 1.25rem;
   }
-  .looks {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.25rem;
-  }
-  .trust {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 1.75rem;
-  }
   .section {
     margin-top: 4rem;
-  }
-  .sub,
-  .block {
-    margin-top: 2.5rem;
   }
 }
 @media (max-width: 760px) {
@@ -1091,20 +954,57 @@
     grid-template-columns: minmax(0, 1fr);
     gap: 0.75rem;
   }
+  .know > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
-/* Where the shared .wrap narrows its margins, the row under the drawing
-   follows it, so both keep the page's left edge. */
+/* Where the shared .wrap narrows its margins, the first screen and the row
+   under the drawing follow it, so all keep the page's left edge. */
 @media (max-width: 720px) {
+  .say,
+  .account,
+  .window {
+    padding-left: 1.25rem;
+    padding-right: 1.25rem;
+  }
   .plateCta {
     padding-left: 1.25rem;
     padding-right: 1.25rem;
   }
 }
 @media (max-width: 640px) {
+  /* The brand and the way in share one row on a phone 390 wide: by default
+     they miss it by a pixel there, and the button took a row of its own. */
+  .header .bar {
+    column-gap: 0.75rem;
+  }
+  .download {
+    padding: 0.5rem 0.75rem;
+  }
+  /* The section links take one row that scrolls sideways: on a phone they
+     took two rows of the first screen, and without them the page (eight
+     screens) had no section links at all — the design audit, 2026-12-28. */
+  .toc {
+    flex-wrap: nowrap;
+    gap: 1.15rem;
+    overflow-x: auto;
+    padding: 0.25rem 0;
+    scrollbar-width: none;
+  }
+  .toc::-webkit-scrollbar {
+    display: none;
+  }
+  .toc a {
+    flex: none;
+  }
+  /* The ring is drawn inside the link: outside it, the row's own edge
+     would cut it. */
+  .toc a:focus-visible {
+    outline-offset: -2px;
+  }
   /* One action per row, full width, its label centered: a thumb reaches
-     either one. */
-  .cta .primary,
-  .cta .secondary {
+     it. */
+  .actions .primary {
     width: 100%;
     justify-content: center;
   }
@@ -1116,6 +1016,12 @@
   }
   .lede {
     font-size: 1.125rem;
+  }
+  /* The window's three panes, one per row: beside each other they would be
+     too narrow to read. */
+  .notes {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
   }
   .steps {
     grid-template-columns: minmax(0, 1fr);
@@ -1151,12 +1057,8 @@
   .plateCta .primary {
     width: 100%;
   }
-  /* The sign-in box, one field per row: a thumb reaches each, and the
-     button under them both. */
+  /* The sign-in box, one field per row: a thumb reaches each. */
   .signInRow {
     grid-template-columns: minmax(0, 1fr);
-  }
-  .signInButton {
-    width: 100%;
   }
 }

@@ -151,6 +151,11 @@ a.dl .fmt { color: var(--text-3); font-family: var(--mono); font-size: 0.72rem; 
   --brown-deep: #7a470d;
   --ink-2: #46535a;
   --tint: #f5f0e6;
+  /* On the ink — the account panel of the first screen (2026-12-28): a
+     muted paper for its secondary text (8.8:1 on the ink) and the hairline
+     between its rows. */
+  --paper-2: #cfc6b6;
+  --rule-on-ink: rgba(234, 226, 212, 0.26);
   /* The shared table-row hover paints --surface-2 under the row (navy on
      the other routes); on the paper it is the tint. --surface goes with it,
      though the landing draws no card. */

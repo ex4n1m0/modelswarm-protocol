@@ -1,11 +1,11 @@
 # ADR-052: The landing, streamlined — the account first, and each fact said once
 
-Status: **Live** since 2026-12-28 (the owner's VM; the release record is at
-the end). Ordered by the owner that day: "streamline the deeparzak website
-design, make it simpler and more function focused, make it bolder that an
-account is needed and the benefits, sharper and direct, less words to say
-more, do your best to simplify while keep meaning, deploy i will check it
-online".
+Status: **Live** since 2026-12-28 12:21 UTC, as site release `eee305d-1`
+(the release record is at the end). Ordered by the owner that day:
+"streamline the deeparzak website design, make it simpler and more
+function focused, make it bolder that an account is needed and the
+benefits, sharper and direct, less words to say more, do your best to
+simplify while keep meaning, deploy i will check it online".
 
 ## Context
 
@@ -210,3 +210,62 @@ and the themes.)
 
 The release before this one is kept on the VM; the README's "Back one
 release" puts it back. The commit reverts whole.
+
+## Release record (2026-12-28)
+
+**Commits.** `9caf99e` (the landing) and `eee305d` (the code review's fixes:
+the skip link's target gets the sticky header's offset; `.say` drops the
+shared section rule's bottom padding; the ink panel's link rules carry two
+classes so they no longer depend on stylesheet order; the test pins
+"64-bit only" and the box before the window again) on `feat/browser-client`,
+pushed to `feat/account-password-rule` of `ex4n1m0/modelswarm-protocol`.
+`eee305d` is the release.
+
+**The release.** `deploy-vm/site-release-pack.sh eee305d-1`: tree equals
+the commit (0 files differ); build id `FhentNa3PAjiMhN3H5epm`; tarball
+21,169,454 bytes, sha256 `db134c9f…6928`; uploaded with
+`gcloud compute scp`, checksum compared on the VM. `vm-site-deploy.sh
+eee305d-1` as root: dependencies already installed for the lock; migrations
+skipped (0017–0019 already applied); landing on 127.0.0.1:3211 HTTP 200;
+service active; releases kept **`27164c2-1`, `d56ec6a-1`, `eee305d-1`**
+(rollback point: `d56ec6a-1` — not `27164c2-1` as the Undo line above
+could suggest); disk 2.1G free, memory 467 MB available.
+
+**Read back from outside** — `verify-site-landing-052.sh`, 100 OK, 0 FAIL:
+one policy header on `/` equal to `/remote`'s own text; `/account` and
+`/account/login` carry none; one form `method="dialog"` with the fields and
+the new words; one `href="/remote"`; both pages' build id equals the
+build's; 14 scripts served, both pages' scripts carry the hand, the
+landing's scripts say "Sign in to your account"; the new strings present
+and the old ones gone ("cannot read", "end-to-end encrypted", "Light or
+dark.", "Straight answers", "How a task moves", "open source"); two
+"a browser signed in on the site", two "for good: the question says
+which"; four nav anchors; three download links from the manifest; the
+pictures served; `latest.json` unchanged (0.22.1); both installers whole by
+HEAD; the counted route answers 302 to a HEAD; the account routes 401; one
+refused sign-in with a name that has no account (401 `invalid_credentials`,
+no cookie).
+
+**The sign-in hand, in a real browser on the live site**, a name that has
+no account: the box read "Sign in to your account", typed the name and a
+password, submitted — the page reached `/remote` in the SAME document (a
+marker left on the landing was still there) where `/remote`'s own form
+said "invalid user name or password"; the password appeared in no address
+and no request URL; no cookie; the only requests were the `/remote` RSC
+fetch and `POST /api/v1/account/login`.
+
+**The counter.** `downloadsTotal` read 96 after the release; earlier that
+day it read 94. The two were real downloads by others — GETs to
+`/api/download/Deeparzak-0.22.1-x64-setup.exe` at 11:12 and 11:15 UTC from
+two other addresses (an Android browser and a Windows one, before the
+deploy), seen in the VM's access log. The checks made only HEAD requests
+(12:21:58–59 UTC, from this machine) and counted nothing; nothing was taken
+out of the counter.
+
+**Still the owner's**, found but not touched: the `/account` page's
+pairing-code form (a dead end; the app retired pairing codes); website
+sign-up closed (`ACCOUNT_SIGNUP_OPEN` not set), which makes "Create your
+account on the app's first screen" a dead end for a newcomer until opened;
+`public/hero.png` (2 MB, unused since 2026-12-19) travelling in every
+tarball; a licence for the repositories, if "open source" is to be said
+again.

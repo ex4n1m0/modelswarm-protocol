@@ -142,6 +142,11 @@ describe("what the remote page draws — the list on the left", () => {
       { label: "Beta", title: "Beta — offline", disabled: false },
       { label: "Sign out", title: null, disabled: false },
     ]);
+    // The account page is a link of the rail, not a button — next to Sign
+    // out, and nothing else sits under the computers (ADR-053: the owner
+    // looked for the change-password form and the rail never pointed there).
+    expect(rail).toMatch(/<a[^>]*href="\/account"[^>]*>Account<\/a>/);
+    expect(rail.indexOf(">Account<")).toBeLessThan(rail.indexOf(">Sign out<"));
     expect(rail.match(/aria-hidden="true"/g)).toHaveLength(2); // a dot a computer; the room has none
   });
 });

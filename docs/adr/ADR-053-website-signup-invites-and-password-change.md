@@ -267,6 +267,12 @@ commits revert whole.
 
 ## Release record (2026-12-28)
 
+**Follow-up, same day.** The owner could not find the change-password
+form: the chat screen's rail never linked to `/account`. The rail now
+carries an **Account** link next to Sign out (a link, not a button — the
+rail's own pins); `browser-chats.test.ts` pins it. Released the same day
+(see the entry below).
+
 **Commits.** `fd83465` (the feature) and `e845c4a` (the security review's
 fixes) on `feat/browser-client`, pushed to `feat/account-password-rule` of
 `ex4n1m0/modelswarm-protocol`; plus the study `31c016f`. `e845c4a` is the

@@ -155,6 +155,9 @@ export function Chats(props: {
           </button>
         ))}
         <div className={s.spacer} />
+        <a className={`btn ghost ${s.signout}`} href="/account">
+          Account
+        </a>
         <button type="button" className={`btn ghost ${s.signout}`} onClick={props.signOut}>
           Sign out
         </button>

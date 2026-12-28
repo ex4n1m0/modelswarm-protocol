@@ -180,6 +180,14 @@ and show their sign-in card.
 - **Looked at**: screenshots of the landing's create mode at 1440 × 900
   (the Create account button ends at 892px — in the first screen) and the
   dashboard's two new cards.
+- **An independent security and correctness review of the built commit**
+  (read-only, before the deploy) found two material issues and four minor
+  ones and nits; all were fixed and the checks re-run: the open-seat
+  check-then-act race (`createAccountUserWithin`), the two-statement
+  password set (one CTE), the unserialised invite seeding
+  (`fillAccountInvites`), the inline styles blocked by `/remote`'s CSP
+  (classes), a stale comment and the 64-character code bound, and
+  `signedIn:false` ignored by `/remote`. See "Limits" for each.
 - **Not verified live by creating an account**: the standing rule is that
   no test account is created in production. The live read-back checks the
   policy without creating: a sign-up with a weak password answers 400
@@ -190,11 +198,30 @@ and show their sign-in card.
 
 ## Limits, said plainly
 
-- **The open-seat count is read and acted on without a lock** (a count
-  then a create): two simultaneous sign-ups at the very last open seat
-  could both pass — eleven accounts instead of ten in one unlucky instant.
-  Tiny traffic; a transaction-scoped advisory lock in the store would
-  close it if it ever matters.
+- **The seat limit is held inside the write.** The first cut read the
+  account count in the route and created the account later — with zxcvbn and
+  scrypt between them — and an independent security review showed that an
+  attacker could pass the last open seat with N concurrent sign-ups (an
+  overshoot of up to N−1, not one). Fixed before the deploy:
+  `createAccountUserWithin` re-checks the count inside the write — one
+  transaction holding `pg_advisory_xact_lock(53005300)` on Postgres, a
+  synchronous step in MemoryStore; a request that loses gets the same 403
+  `invite_required` as a full house. An invited sign-up is not under that
+  lock (it is allowed past the ten anyway): a race there costs at most one
+  extra, legitimately invited account.
+- **A password set is ONE statement on Postgres.** The review found
+  `setAccountUserPassword` updated the hash and then deleted the sessions
+  in two statements: a failure between them would leave the new password
+  with old cookies alive. It is now one data-modifying CTE (the hash update
+  and the delete commit together, or neither; MemoryStore does both in one
+  synchronous step). The admin reset uses the same method and gains the
+  same guarantee.
+- **Invite seeding is serialised per owner** (`fillAccountInvites` — Pg:
+  transaction + `pg_advisory_xact_lock(hashtext(owner))`; MemoryStore
+  synchronous): two tabs at a first look cannot mint twenty codes, and a
+  short seeding is topped up to the ten. A sign-up whose invite claim is
+  released on a lost user-name race logs a failed release rather than
+  masking the `name_taken` answer.
 - **A code is a bearer token.** Whoever holds an unused one can create an
   account with it; they cannot read anything of the inviter's. Codes do
   not expire, and there is no revoke UI.
@@ -206,6 +233,15 @@ and show their sign-in card.
   app. While seats remain the app's Create account works as before.
 - **The old `/account` and `/account/login` pages keep their old styling
   and carry no CSP** — not asked for now (the study's item 3).
+- A code over 64 characters is refused by the sign-up schema first (400
+  `invalid_body`); 33–64 characters (or any other wrong shape) normalize to
+  nothing and answer 403 `invite_invalid`.
+- `/remote` writes no inline style: its policy's `style-src 'self'` blocked
+  the two inline styles a first cut put on the new "Create an account" line
+  (the link showed unstyled); it is classes in `remote.module.css` now (and
+  a pin in `tests/browser-handoff.test.ts`). A 201 `signedIn:false` (the
+  account exists, the session could not be minted) is honoured: `/remote`
+  says so instead of starting.
 
 ## Traps met
 

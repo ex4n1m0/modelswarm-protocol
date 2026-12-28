@@ -1,8 +1,9 @@
-// Pg-backed invitation-code store parity (migration 0020, ADR-053): the
-// same rules the MemoryStore suite asserts — insert ignoring a repeated
-// code, the account's own list oldest first, one atomic claim per code, a
-// release only by the holder that took it — against a REAL Postgres
-// (DATABASE_URL; skipped otherwise).
+// Pg-backed invitation-code store parity (migration 0020, ADR-053) and the
+// atomic account writes the security review of 2026-12-28 asked for: the
+// seat-limited create (one transaction with an advisory lock), the
+// hash-and-kill-sessions password set (one statement), the per-owner
+// invite fill (a transaction), and the claim/release rules — against a REAL
+// Postgres (DATABASE_URL; skipped otherwise).
 
 import { execSync } from "node:child_process";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -26,11 +27,15 @@ function accountUser(overrides: Partial<AccountUserRecord> = {}): AccountUserRec
   };
 }
 
-/** A per-run code: the stored form is ten capitals/digits; tests here use
- *  any unique string up to 32 characters. */
-const code = () => `T${randomBytes(8).toString("hex").toUpperCase()}`;
+/** A per-run code generator: ten capitals/digits like the real ones, unique
+ *  to this run. */
+function codeGen(prefix = "T") {
+  const run = randomBytes(4).toString("hex").toUpperCase();
+  let n = 0;
+  return () => `${prefix}${run}${String(++n).padStart(3, "0")}`;
+}
 
-describe.skipIf(!dbUrl)("Pg account invites (migration 0020)", () => {
+describe.skipIf(!dbUrl)("Pg account invites and atomic account writes (migration 0020)", () => {
   let store: PgStore;
   let nowMs: number;
 
@@ -40,42 +45,54 @@ describe.skipIf(!dbUrl)("Pg account invites (migration 0020)", () => {
     store = new PgStore(dbUrl!, () => nowMs);
   }, 60_000);
 
-  it("inserts the codes, ignores a code already there, and lists one account's own oldest first", async () => {
+  it("fillAccountInvites gives one account its codes up to `want`, adds nothing more on a second call, and lists oldest first", async () => {
     const owner = accountUser();
     const other = accountUser();
     await store.createAccountUser(owner);
     await store.createAccountUser(other);
-    const codes = [code(), code(), code()];
-    const made = await store.insertAccountInvites(codes.map((c, i) => ({ code: c, ownerUserId: owner.userId, createdAt: nowMs + i })));
-    expect(made).toBe(3);
-    // Again with one repeat and one new: only the new one lands.
-    const fresh = code();
-    expect(
-      await store.insertAccountInvites([
-        { code: codes[0]!, ownerUserId: owner.userId, createdAt: nowMs + 10 },
-        { code: fresh, ownerUserId: owner.userId, createdAt: nowMs + 10 },
-      ]),
-    ).toBe(1);
-    await store.insertAccountInvites([{ code: code(), ownerUserId: other.userId, createdAt: nowMs }]);
+    const gen = codeGen();
+    expect(await store.fillAccountInvites(owner.userId, 3, nowMs, gen)).toBe(3);
+    // Again: already three — nothing more, whatever the generator would give.
+    expect(await store.fillAccountInvites(owner.userId, 3, nowMs + 1000, gen)).toBe(0);
+    await store.fillAccountInvites(other.userId, 1, nowMs, codeGen("U"));
 
     const list = await store.listAccountInvites(owner.userId);
-    expect(list.map((i) => i.code)).toEqual([codes[0], codes[1], codes[2], fresh]);
+    expect(list.map((i) => i.code)).toHaveLength(3);
+    expect([...list.map((i) => i.code)].sort()).toEqual(list.map((i) => i.code)); // oldest first (same instant, code asc)
     for (const inv of list) {
       expect(inv.ownerUserId).toBe(owner.userId);
       expect(inv.usedAt).toBeNull();
       expect(inv.usedByUserId).toBeNull();
     }
-    expect((await store.listAccountInvites(other.userId)).map((i) => i.code)).toHaveLength(1);
+    expect(await store.listAccountInvites(other.userId)).toHaveLength(1);
+  });
+
+  it("a code already in the table is skipped and another drawn — the owner still gets the full count", async () => {
+    const a = accountUser();
+    const b = accountUser();
+    await store.createAccountUser(a);
+    await store.createAccountUser(b);
+    const genA = codeGen("V");
+    await store.fillAccountInvites(a.userId, 1, nowMs, genA);
+    const taken = (await store.listAccountInvites(a.userId))[0]!.code;
+    // b's generator yields a's code first, then fresh ones.
+    const genB1 = codeGen("W");
+    const fresh = genB1();
+    const seq = [taken, fresh];
+    expect(await store.fillAccountInvites(b.userId, 1, nowMs, () => seq.shift() ?? fresh)).toBe(1);
+    const bList = await store.listAccountInvites(b.userId);
+    expect(bList.map((i) => i.code)).toEqual([fresh]);
   });
 
   it("getAccountInvite reads a code by its stored form; an unknown one is null", async () => {
     const owner = accountUser();
     await store.createAccountUser(owner);
-    const c = code();
-    await store.insertAccountInvites([{ code: c, ownerUserId: owner.userId, createdAt: nowMs }]);
+    const gen = codeGen("G");
+    await store.fillAccountInvites(owner.userId, 1, nowMs, gen);
+    const c = (await store.listAccountInvites(owner.userId))[0]!.code;
     const got = await store.getAccountInvite(c);
     expect(got).toEqual({ code: c, ownerUserId: owner.userId, createdAt: nowMs, usedAt: null, usedByUserId: null });
-    expect(await store.getAccountInvite(code())).toBeNull();
+    expect(await store.getAccountInvite("ZZZZZZZZZZ")).toBeNull();
   });
 
   it("useAccountInvite claims a code once — the update is the claim; release undoes it only for the holder", async () => {
@@ -83,12 +100,12 @@ describe.skipIf(!dbUrl)("Pg account invites (migration 0020)", () => {
     const taker = accountUser();
     await store.createAccountUser(owner);
     await store.createAccountUser(taker);
-    const c = code();
-    await store.insertAccountInvites([{ code: c, ownerUserId: owner.userId, createdAt: nowMs }]);
+    await store.fillAccountInvites(owner.userId, 1, nowMs, codeGen("R"));
+    const c = (await store.listAccountInvites(owner.userId))[0]!.code;
 
     expect(await store.useAccountInvite(c, taker.userId, nowMs + 1000)).toBe(true);
     expect(await store.useAccountInvite(c, taker.userId, nowMs + 2000)).toBe(false);
-    expect(await store.useAccountInvite(code(), taker.userId, nowMs)).toBe(false);
+    expect(await store.useAccountInvite("ZZZZZZZZZZ", taker.userId, nowMs)).toBe(false);
     const used = await store.getAccountInvite(c);
     expect(used?.usedAt).toBe(nowMs + 1000);
     expect(used?.usedByUserId).toBe(taker.userId);
@@ -101,5 +118,31 @@ describe.skipIf(!dbUrl)("Pg account invites (migration 0020)", () => {
     expect(back?.usedAt).toBeNull();
     expect(back?.usedByUserId).toBeNull();
     expect(await store.useAccountInvite(c, taker.userId, nowMs + 3000)).toBe(true);
+  });
+
+  it("createAccountUserWithin: seats_full when the count is at the limit, created below it, name_taken on a duplicate", async () => {
+    // The shared test database always holds at least one account: a limit of
+    // one is already reached, and a huge limit is never reached.
+    expect(await store.createAccountUserWithin(accountUser(), 1)).toBe("seats_full");
+    const rec = accountUser();
+    const huge = 1_000_000_000;
+    expect(await store.createAccountUserWithin(rec, huge)).toBe("created");
+    expect(await store.getAccountUserByName(rec.userName)).toMatchObject({ userId: rec.userId });
+    expect(await store.createAccountUserWithin({ ...rec, userId: uid() }, huge)).toBe("name_taken");
+  });
+
+  it("setAccountUserPassword changes the hash and kills every user session in ONE statement", async () => {
+    const user = accountUser();
+    await store.createAccountUser(user);
+    const t1 = "c".repeat(64);
+    const t2 = "d".repeat(64);
+    await store.createUserSession({ token: t1, userId: user.userId, createdAt: nowMs, expiresAt: nowMs + 86_400_000 });
+    await store.createUserSession({ token: t2, userId: user.userId, createdAt: nowMs, expiresAt: nowMs + 86_400_000 });
+    expect(await store.setAccountUserPassword(user.userId, "a-new-hash", nowMs + 10)).toBe(true);
+    expect((await store.getAccountUserById(user.userId))?.passwordHash).toBe("a-new-hash");
+    expect(await store.getUserSession(t1)).toBeNull();
+    expect(await store.getUserSession(t2)).toBeNull();
+    // An unknown user: false, nothing touched.
+    expect(await store.setAccountUserPassword("no-such-user", "x", nowMs)).toBe(false);
   });
 });

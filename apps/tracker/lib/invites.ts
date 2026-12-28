@@ -8,8 +8,6 @@
 import { randomBytes } from "node:crypto";
 import { INVITE_CODE_ALPHABET, INVITE_CODE_LENGTH } from "@/lib/invite-code";
 import type { TrackerContext } from "@/lib/context";
-import { logEvent } from "@/lib/errors";
-import type { AccountInviteCreate } from "@/lib/store";
 
 /** One fresh code: ten characters, uniform over the 31-letter alphabet.
  *  Rejection sampling — 256 is not a multiple of 31, and a plain modulo
@@ -28,24 +26,11 @@ export function randomInviteCode(): string {
 
 /** An account's ten codes, made the first time anyone asks for them: a
  *  new account at its sign-up, an account that existed before this
- *  migration at its first look at the dashboard. Idempotent — an account
- *  that already owns codes gets nothing more (ten total, used or not).
- *  A code already in the table (a collision of random codes, or a retry)
- *  is skipped and another is drawn for it. */
+ *  migration at its first look at the dashboard. The store does it in one
+ *  serialized step per owner (fillAccountInvites): a concurrent first look
+ *  cannot mint twenty codes, a code already in the table is skipped and
+ *  another drawn, and an account that already owns ten gets nothing more
+ *  (ten total, used or not). */
 export async function ensureAccountInvites(ctx: TrackerContext, userId: string, now: number): Promise<void> {
-  const have = await ctx.store.listAccountInvites(userId);
-  if (have.length > 0) return;
-  const want = ctx.accountInvitesPerUser;
-  let made = 0;
-  for (let attempt = 0; attempt < 3 && made < want; attempt++) {
-    const recs: AccountInviteCreate[] = Array.from({ length: want - made }, () => ({
-      code: randomInviteCode(),
-      ownerUserId: userId,
-      createdAt: now,
-    }));
-    made += await ctx.store.insertAccountInvites(recs);
-  }
-  if (made < want) {
-    logEvent("warn", { event: "account_invites_short", userId, made, want });
-  }
+  await ctx.store.fillAccountInvites(userId, ctx.accountInvitesPerUser, now, randomInviteCode);
 }

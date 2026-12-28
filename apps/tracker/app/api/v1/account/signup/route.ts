@@ -8,9 +8,13 @@
 // (20/min/IP) is checked before any parse or storage write via
 // guardPublicBody. The password must pass the account rule
 // (lib/password-policy.ts): a weak one is answered 400 invalid_body with the
-// rule's sentence, before any account state is read. The response body never
-// contains the session token — only the Set-Cookie header carries it. If the
-// user row lands but the session mint fails, the signup STILL succeeds
+// rule's sentence. The account count and the invite check come before the
+// rule (cheap; the rule costs zxcvbn, the hash scrypt). An open-seat
+// sign-up re-checks the count inside the insert (createAccountUserWithin:
+// one transaction in Pg, synchronous in MemoryStore) so concurrent
+// sign-ups cannot pass the last seat. The response body never contains the
+// session token — only the Set-Cookie header carries it. If the user row
+// lands but the session mint fails, the signup STILL succeeds
 // (201, signedIn:false, no cookie) — the account exists and can log in
 // normally.
 
@@ -80,30 +84,45 @@ export async function POST(req: Request): Promise<Response> {
   const userId = randomId128();
   const now = ctx.now();
   const displayName = body.displayName ?? body.userName;
+  const record = { userId, userName: body.userName, passwordHash, displayName, createdAt: now };
 
-  // Take the invitation BEFORE the account row is written: the claim is one
-  // conditional update, so two sign-ups racing on one code cannot both get
-  // through. A sign-up that then fails (a lost user-name race) puts the
-  // code back.
   if (invite) {
+    // Take the invitation BEFORE the account row is written: the claim is
+    // one conditional update, so two sign-ups racing on one code cannot
+    // both get through. A sign-up that then fails (a lost user-name race)
+    // puts the code back.
     const took = await ctx.store.useAccountInvite(invite.code, userId, now);
     if (!took) return jsonErrorFor("invite_invalid", "that invite code is not valid or has already been used");
-  }
-  try {
-    await ctx.store.createAccountUser({
-      userId,
-      userName: body.userName,
-      passwordHash,
-      displayName,
-      createdAt: now,
-    });
-  } catch (err) {
-    if (invite) await ctx.store.releaseAccountInvite(invite.code, userId);
-    // Lost the uniqueness race — same answer as the check above.
-    if (isDuplicateAccount(err)) {
+    try {
+      await ctx.store.createAccountUser(record);
+    } catch (err) {
+      try {
+        await ctx.store.releaseAccountInvite(invite.code, userId);
+      } catch (releaseErr) {
+        logEvent("error", {
+          event: "account_signup_invite_release_failed",
+          userId,
+          reason: releaseErr instanceof Error ? releaseErr.message : "unknown",
+        });
+      }
+      // Lost the uniqueness race — same answer as the check above.
+      if (isDuplicateAccount(err)) {
+        return jsonErrorFor("name_taken", "an account with that user name already exists");
+      }
+      throw err;
+    }
+  } else {
+    // No code: the seat count and the insert are ONE step, the count
+    // re-checked inside it — two sign-ups racing for the last open seat
+    // cannot both get it. A request that loses gets the same sentence a
+    // full house gives at the start.
+    const created = await ctx.store.createAccountUserWithin(record, ctx.accountOpenSeats);
+    if (created === "seats_full") {
+      return jsonErrorFor("invite_required", "sign-up is by invitation now — ask someone who has an account for an invite code");
+    }
+    if (created === "name_taken") {
       return jsonErrorFor("name_taken", "an account with that user name already exists");
     }
-    throw err;
   }
 
   // The account's own ten invitation codes (ADR-053). A failure here does

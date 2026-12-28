@@ -334,6 +334,17 @@ describe("/remote takes the hand — read off its source (app/remote/page.tsx)",
     // The taken name gets its own sentence; anything else is the server's.
     expect(signUpWith).toContain('code === "name_taken"');
     expect(signUpWith).toContain("That user name is already taken");
+    // 201 with signedIn:false (the account exists, its session could not be
+    // minted): said rather than starting on a session that is not there.
+    expect(signUpWith).toContain("createdBody?.signedIn === false");
     expect(page.match(/fetch\("\/api\/v1\/account\/signup"/g)).toHaveLength(1);
+  });
+
+  it("writes no inline style: the policy's style-src is 'self' (the review of 2026-12-28)", () => {
+    expect(page).not.toContain("style={{");
+    const css = read("../app/remote/remote.module.css");
+    expect(css).toContain(".createNote");
+    expect(css).toContain(".createLink");
+    expect(page).toContain('className={s.createNote}');
   });
 });

@@ -269,6 +269,11 @@ export interface AccountUserRecord {
   createdAt: number;
 }
 
+/** What creating an account inside the open-seat limit came to (ADR-053):
+ *  created, the user name already taken, or the open seats were already
+ *  used. */
+export type AccountCreation = "created" | "name_taken" | "seats_full";
+
 /** Server session behind the msw_session cookie (14-day TTL since P2 gate
  *  (b); row-aging). */
 export interface UserSessionRecord {
@@ -287,13 +292,6 @@ export interface AccountInviteRecord {
   createdAt: number;
   usedAt: number | null;
   usedByUserId: string | null;
-}
-
-/** What insertAccountInvites takes: a code and whose it is. */
-export interface AccountInviteCreate {
-  code: string;
-  ownerUserId: string;
-  createdAt: number;
 }
 
 /** The chat identity a browser registered on a website session (migration
@@ -665,6 +663,13 @@ export interface TrackerStore {
   /** Insert an account user; duplicates (unique user name) throw — routes
    *  check getAccountUserByName first and map the throw to 409 name_taken. */
   createAccountUser(rec: AccountUserRecord): Promise<void>;
+  /** Create an account while fewer than `openSeats` accounts exist — ONE
+   *  atomic step (Pg: a transaction holding an advisory lock; MemoryStore:
+   *  synchronous), because a count-then-create in the route let concurrent
+   *  sign-ups pass the last seat (the security review of ADR-053).
+   *  "seats_full" when the count has reached it, "name_taken" on a
+   *  duplicate, "created" when written. */
+  createAccountUserWithin(rec: AccountUserRecord, openSeats: number): Promise<AccountCreation>;
   getAccountUserByName(userName: string): Promise<AccountUserRecord | null>;
   getAccountUserById(userId: string): Promise<AccountUserRecord | null>;
   /** Public counter for the landing page: total account users, nothing
@@ -684,9 +689,13 @@ export interface TrackerStore {
   deleteAllUserSessions(userId: string): Promise<void>;
 
   // -- invitation codes (migration 0020, ADR-053) -----------------------------
-  /** Insert invitation codes; one already in the table (the code is the
-   *  primary key) is left alone. Returns how many rows were inserted. */
-  insertAccountInvites(recs: AccountInviteCreate[]): Promise<number>;
+  /** Raise one account's invitation codes to `want` in total (used or
+   *  unused), drawing fresh codes from `makeCode` (a code already in the
+   *  table is skipped and another drawn). One step per owner — serialized
+   *  (Pg: transaction + advisory lock; MemoryStore: synchronous) — so two
+   *  concurrent first looks cannot mint twenty codes, and a short seeding
+   *  is topped up. Returns how many codes were added. */
+  fillAccountInvites(ownerUserId: string, want: number, now: number, makeCode: () => string): Promise<number>;
   /** Every code one account owns, used or not, oldest first. */
   listAccountInvites(ownerUserId: string): Promise<AccountInviteRecord[]>;
   /** One code by its stored spelling (upper case, no dashes), or null. */
@@ -1738,6 +1747,16 @@ export class MemoryStore implements TrackerStore {
     this.accountUsersByName.set(rec.userName, rec.userId);
   }
 
+  async createAccountUserWithin(rec: AccountUserRecord, openSeats: number): Promise<AccountCreation> {
+    // Synchronous from the count to the insert — nothing interleaves (the
+    // Pg twin holds a transaction with an advisory lock).
+    if (this.accountUsers.size >= openSeats) return "seats_full";
+    if (this.accountUsersByName.has(rec.userName)) return "name_taken";
+    this.accountUsers.set(rec.userId, { ...rec });
+    this.accountUsersByName.set(rec.userName, rec.userId);
+    return "created";
+  }
+
   async countAccounts(): Promise<number> {
     return this.accountUsers.size;
   }
@@ -1757,8 +1776,12 @@ export class MemoryStore implements TrackerStore {
     const rec = this.accountUsers.get(userId);
     if (!rec) return false;
     rec.passwordHash = passwordHash;
-    // Kill every live session: a reset must invalidate stolen cookies too.
-    await this.deleteAllUserSessions(userId);
+    // Kill every live session in the same synchronous step: a reset must
+    // invalidate stolen cookies too, and nothing may come between the hash
+    // and the kill (the Pg twin does both in ONE statement).
+    for (const [token, session] of this.userSessions) {
+      if (session.userId === userId) this.userSessions.delete(token);
+    }
     return true;
   }
 
@@ -1803,14 +1826,19 @@ export class MemoryStore implements TrackerStore {
     }
   }
 
-  async insertAccountInvites(recs: AccountInviteCreate[]): Promise<number> {
-    let inserted = 0;
-    for (const rec of recs) {
-      if (this.accountInvites.has(rec.code)) continue; // the primary key refuses a repeat
-      this.accountInvites.set(rec.code, { ...rec, usedAt: null, usedByUserId: null });
-      inserted += 1;
+  async fillAccountInvites(ownerUserId: string, want: number, now: number, makeCode: () => string): Promise<number> {
+    // Synchronous from the count to the inserts: nothing interleaves.
+    let have = 0;
+    for (const inv of this.accountInvites.values()) if (inv.ownerUserId === ownerUserId) have += 1;
+    let added = 0;
+    for (let tries = 0; have < want && tries < 40; tries++) {
+      const code = makeCode();
+      if (this.accountInvites.has(code)) continue; // the primary key refuses a repeat
+      this.accountInvites.set(code, { code, ownerUserId, createdAt: now, usedAt: null, usedByUserId: null });
+      have += 1;
+      added += 1;
     }
-    return inserted;
+    return added;
   }
 
   async listAccountInvites(ownerUserId: string): Promise<AccountInviteRecord[]> {
@@ -3505,6 +3533,46 @@ export class PgStore implements TrackerStore {
     );
   }
 
+  /** The advisory-lock key every open-seat sign-up transaction takes
+   *  (ADR-053; one constant, so all of them queue behind each other). */
+  private static readonly SIGNUP_SEAT_LOCK = 53_005_300;
+
+  async createAccountUserWithin(rec: AccountUserRecord, openSeats: number): Promise<AccountCreation> {
+    const pool = await this.pool();
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      // Serialises the count and the insert against every other open-seat
+      // sign-up: a count-then-create in the route had zxcvbn and scrypt
+      // between them, and concurrent sign-ups could pass the last seat.
+      await client.query("SELECT pg_advisory_xact_lock($1)", [PgStore.SIGNUP_SEAT_LOCK]);
+      const counted = await client.query("SELECT count(*)::int AS n FROM account_users");
+      const n = Number((counted.rows[0] as { n: number | string }).n);
+      if (n >= openSeats) {
+        await client.query("ROLLBACK");
+        return "seats_full";
+      }
+      try {
+        await client.query(
+          `INSERT INTO account_users (user_id, user_name, password_hash, display_name, created_at)
+           VALUES ($1, $2, $3, $4, $5)`,
+          [rec.userId, rec.userName, rec.passwordHash, rec.displayName, PgStore.iso(rec.createdAt)],
+        );
+      } catch (err) {
+        await client.query("ROLLBACK").catch(() => undefined);
+        if (typeof err === "object" && err !== null && (err as { code?: string }).code === "23505") return "name_taken";
+        throw err;
+      }
+      await client.query("COMMIT");
+      return "created";
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
   async countAccounts(): Promise<number> {
     const rows = await this.query(`SELECT count(*) AS n FROM account_users`, []);
     return Number((rows[0] as { n: string | number }).n);
@@ -3531,14 +3599,22 @@ export class PgStore implements TrackerStore {
   }
 
   async setAccountUserPassword(userId: string, passwordHash: string, _now: number): Promise<boolean> {
+    // ONE statement: the new hash and the death of every session commit
+    // together or not at all (the security review of ADR-053 — two
+    // statements could commit the hash and fail before the delete, leaving
+    // the new password with old cookies alive). Data-modifying CTEs run to
+    // completion as part of the statement; "deleted" runs only when the
+    // user existed.
     const rows = await this.query(
-      `UPDATE account_users SET password_hash = $2 WHERE user_id = $1 RETURNING user_id`,
+      `WITH updated AS (
+         UPDATE account_users SET password_hash = $2 WHERE user_id = $1 RETURNING user_id
+       ), deleted AS (
+         DELETE FROM user_sessions WHERE user_id = $1 AND EXISTS (SELECT 1 FROM updated)
+       )
+       SELECT count(*)::int AS n FROM updated`,
       [userId, passwordHash],
     );
-    if (rows.length === 0) return false;
-    // Kill every live session: a reset must invalidate stolen cookies too.
-    await this.deleteAllUserSessions(userId);
-    return true;
+    return Number((rows[0] as { n: number | string }).n) > 0;
   }
 
   async createUserSession(rec: UserSessionRecord): Promise<void> {
@@ -3585,21 +3661,43 @@ export class PgStore implements TrackerStore {
 
   // -- invitation codes (migration 0020, ADR-053) -----------------------------
 
-  async insertAccountInvites(recs: AccountInviteCreate[]): Promise<number> {
-    let inserted = 0;
-    for (const rec of recs) {
-      // ON CONFLICT DO NOTHING on the primary key (code): a repeat or a
-      // collision is skipped and answers no row.
-      const rows = await this.query(
-        `INSERT INTO account_invites (code, owner_user_id, created_at)
-         VALUES ($1, $2, $3)
-         ON CONFLICT (code) DO NOTHING
-         RETURNING code`,
-        [rec.code, rec.ownerUserId, PgStore.iso(rec.createdAt)],
+  async fillAccountInvites(ownerUserId: string, want: number, now: number, makeCode: () => string): Promise<number> {
+    const pool = await this.pool();
+    const client = await pool.connect();
+    try {
+      await client.query("BEGIN");
+      // One owner at a time: a concurrent first look (two tabs) cannot mint
+      // twenty codes, and a short seeding is topped up to `want`.
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`account-invites:${ownerUserId}`]);
+      const counted = await client.query(
+        `SELECT count(*)::int AS n FROM account_invites WHERE owner_user_id = $1`,
+        [ownerUserId],
       );
-      if (rows.length > 0) inserted += 1;
+      let have = Number((counted.rows[0] as { n: number | string }).n);
+      let added = 0;
+      for (let tries = 0; have < want && tries < 40; tries++) {
+        // ON CONFLICT DO NOTHING on the primary key (code): a repeat or a
+        // collision is skipped and another code is drawn.
+        const inserted = await client.query(
+          `INSERT INTO account_invites (code, owner_user_id, created_at)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (code) DO NOTHING
+           RETURNING code`,
+          [makeCode(), ownerUserId, PgStore.iso(now)],
+        );
+        if (inserted.rows.length > 0) {
+          have += 1;
+          added += 1;
+        }
+      }
+      await client.query("COMMIT");
+      return added;
+    } catch (err) {
+      await client.query("ROLLBACK").catch(() => undefined);
+      throw err;
+    } finally {
+      client.release();
     }
-    return inserted;
   }
 
   private static rowToAccountInvite(row: Record<string, unknown>): AccountInviteRecord {

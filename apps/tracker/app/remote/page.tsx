@@ -305,6 +305,15 @@ export default function RemotePage() {
         setBusy(false);
         return;
       }
+      // 201 with signedIn:false is the route's answer when the account was
+      // made but its session could not be minted (no cookie): do not start
+      // with a session that is not there — say so.
+      const createdBody = (await res.json().catch(() => null)) as { signedIn?: boolean } | null;
+      if (createdBody?.signedIn === false) {
+        setStage({ kind: "signin", note: "Your account was created, but the sign-in did not complete — sign in with your new password." });
+        setBusy(false);
+        return;
+      }
       try {
         await start(secret, identity);
       } catch {
@@ -496,9 +505,9 @@ export default function RemotePage() {
           <button type="submit" className={`btn ${s.wide}`} disabled={busy}>
             {busy ? "working…" : "sign in"}
           </button>
-          <p style={{ margin: "1rem 0 0", fontSize: "0.82rem", color: "var(--text-3)" }}>
+          <p className={s.createNote}>
             New to Deeparzak?{" "}
-            <a href="/?create=1" style={{ color: "var(--accent)" }}>
+            <a href="/?create=1" className={s.createLink}>
               Create an account
             </a>
           </p>

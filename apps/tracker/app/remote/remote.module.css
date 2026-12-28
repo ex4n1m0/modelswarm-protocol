@@ -26,6 +26,18 @@
   border: 0;
 }
 
+/* The create-account line under the sign-in card's button (ADR-053): a
+   class, not an inline style — the policy's style-src is 'self'. */
+.createNote {
+  margin: 1rem 0 0;
+  font-size: 0.82rem;
+  color: var(--text-3);
+}
+
+.createLink {
+  color: var(--accent);
+}
+
 /* The account pages' own button, while it cannot be pressed: in the panes'
    actions and on the cards' wide ones. (A CSS module refuses a rule with
    no local class, so each selector names one of this page's.) */

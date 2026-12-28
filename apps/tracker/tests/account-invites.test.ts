@@ -200,4 +200,36 @@ describe("the sign-up policy (ADR-053)", () => {
     expect(back?.usedByUserId).toBeNull();
     expect(await rig.store.useAccountInvite(first!.code, "user-three", rig.nowMs)).toBe(true);
   });
+
+  it("the seat limit holds under concurrent sign-ups: createAccountUserWithin is one step (the review of 2026-12-28)", async () => {
+    // Five at once for two seats: exactly two get them. (MemoryStore's
+    // method is synchronous from count to insert; Pg's holds a transaction
+    // with an advisory lock.)
+    const recs = Array.from({ length: 5 }, (_, i) => ({
+      userId: `seat-user-${i}`,
+      userName: `seatuser${i}`,
+      passwordHash: "scrypt$65536$8$1$c2FsdA==$aGFzaA==",
+      displayName: "Seat",
+      createdAt: rig.nowMs,
+    }));
+    const results = await Promise.all(recs.map((rec) => rig.store.createAccountUserWithin(rec, 2)));
+    expect(results.filter((r) => r === "created")).toHaveLength(2);
+    expect(results.filter((r) => r === "seats_full")).toHaveLength(3);
+    expect(await rig.store.countAccounts()).toBe(2);
+  });
+
+  it("ensureAccountInvites never mints more than ten — two looks at once leave exactly ten (store)", async () => {
+    const alice = await signUp({ userName: "alice" });
+    // A fresh owner with no codes yet, looked at twice concurrently.
+    const fresh = { userId: "fresh-owner", userName: "freshowner", passwordHash: "x", displayName: "F", createdAt: rig.nowMs };
+    await rig.store.createAccountUser(fresh);
+    let n = 0;
+    const gen = () => `FRESH${String(++n).padStart(5, "0")}`;
+    await Promise.all([
+      rig.store.fillAccountInvites(fresh.userId, 10, rig.nowMs, gen),
+      rig.store.fillAccountInvites(fresh.userId, 10, rig.nowMs, gen),
+    ]);
+    expect(await rig.store.listAccountInvites(fresh.userId)).toHaveLength(10);
+    expect(await rig.store.listAccountInvites(alice.body.userId)).toHaveLength(10);
+  });
 });

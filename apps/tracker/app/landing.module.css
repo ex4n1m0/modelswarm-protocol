@@ -132,6 +132,10 @@
   padding-left: max(1.5rem, calc((min(100%, 120rem) - 72rem) / 2));
   max-width: 120rem;
   margin: 0 auto;
+  /* The skip link and the brand land here (2026-12-28, the review): under
+     the sticky header, so the first screen needs the same offset as the
+     sections — at the top of the page it resolves to 0. */
+  scroll-margin-top: 5rem;
 }
 .say,
 .window {
@@ -140,7 +144,10 @@
 }
 .say {
   grid-row: 1;
+  /* The global section rule's bottom padding is not wanted here: the
+     window's own top padding sets the gap. */
   padding-top: 3.25rem;
+  padding-bottom: 0;
 }
 /* What the product is, in the display face: what it is, then — in the
    mark's other ink — how. Two short lines ("Remote Control" over
@@ -222,7 +229,7 @@
   line-height: 1.5;
   color: var(--ink-2);
 }
-/* A link's words stay on one line (open source, on a phone). */
+/* A link's words stay on one line (source on GitHub, on a phone). */
 .meta a {
   white-space: nowrap;
 }
@@ -290,14 +297,17 @@
 }
 /* The one way in to the browser client by link, on the ink: paper, not the
    page's brown, which does not read there. */
-.account a {
+/* Two classes before the element: the same weight as the .dz scope's own
+   link rule in globals.css, and this one is emitted later — it no longer
+   depends on which stylesheet comes last (the review, 2026-12-28). */
+.page .account a {
   color: var(--paper);
   text-decoration-color: var(--paper-2);
 }
-.account a:hover {
+.page .account a:hover {
   text-decoration-color: var(--paper);
 }
-.account a:focus-visible {
+.page .account a:focus-visible {
   outline-color: var(--paper);
 }
 /* The sign-in box (the owner's order of 2026-12-27: the login on the

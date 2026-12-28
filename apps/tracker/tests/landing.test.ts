@@ -192,6 +192,9 @@ describe("Deeparzak landing", () => {
     expect(box).toBeGreaterThan(benefits);
     expect(box).toBeLessThan(page.indexOf("</section>", panel));
     expect(panel).toBeLessThan(page.indexOf('id="how"'));
+    // The box stands before the window in the document too (the guard the
+    // test always had: the account comes before the product shots).
+    expect(box).toBeLessThan(page.indexOf('id="window"'));
     // Still one LINK to /remote: the box moves the page itself, it is no
     // anchor (what it does with the fields is tests/browser-handoff.test.ts).
     expect(page.match(/href="\/remote"/g)).toHaveLength(1);
@@ -223,6 +226,10 @@ describe("Deeparzak landing", () => {
     // The page does not call the app open source: its repository is public
     // and carries no licence (a fact check, 2026-12-28).
     expect(words).not.toMatch(/open source/i);
+    // The platform limit stays said (it was pinned by the test before this
+    // change; the code review of 2026-12-28 noticed it had been dropped).
+    expect(words).toContain("64-bit only, and the installer is not code-signed yet");
+    expect(words).toContain("The browser client runs in a current browser, with no Commander");
     // The Commander's delete in true words: a drive whose Recycle Bin is off
     // gets a delete for good, and the question says so (the owner's ruling
     // of 2026-12-22, the app's ADR-025) — said where the Commander is and

@@ -313,9 +313,4 @@ before and after the review fixes: create from the landing, weak password
 refused, ten codes, invitation required without a code, `/?invite=CODE`
 prefilled, change password with old refused and new accepted). The
 owner's account is 1 of the 10 open seats; its dashboard's first look
-mints its ten codes.
-
-## Release record — the status line
-
-Live since 2026-12-28 13:05 UTC as `e845c4a-1`, with `ACCOUNT_SIGNUP_OPEN=1`
-in the VM's env file.
+mints its ten codes — with `ACCOUNT_SIGNUP_OPEN=1` in the VM's env file.

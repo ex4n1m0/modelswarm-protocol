@@ -267,11 +267,22 @@ commits revert whole.
 
 ## Release record (2026-12-28)
 
-**Follow-up, same day.** The owner could not find the change-password
-form: the chat screen's rail never linked to `/account`. The rail now
-carries an **Account** link next to Sign out (a link, not a button — the
-rail's own pins); `browser-chats.test.ts` pins it. Released the same day
-(see the entry below).
+**Follow-ups, same day.** (1) The owner could not find the
+change-password form: the chat screen's rail never linked to `/account`.
+The rail now carries an **Account** link next to Sign out (a link, not a
+button — the rail's own pins); `browser-chats.test.ts` pins it; released
+as `83b3715-1`. (2) The owner's word: the landing says how many open
+accounts are left and that after them sign-up is by invitation. The
+account panel now carries the seats line — **"9 of the first 10 accounts
+are open. After that, sign-up is by invitation."** (or "The first 10
+accounts are taken. Sign-up is by invitation only.") — a client island
+(`app/signup-seats.tsx` + `lib/signup-seats.ts`) fed by the real numbers
+from `/api/v1/stats` (`signupOpen`, `openSeatsLeft`, `openSeatsTotal`,
+computed from the same context the signup route enforces, so the page
+cannot drift from the policy; the count clamps at zero and says nothing
+while sign-up is closed); the page stays static, and a failed fetch
+leaves the line quietly absent. Tests: `tests/signup-seats.test.ts` and
+`tests/stats.test.ts`. Released as `3b481bd-1`.
 
 **Commits.** `fd83465` (the feature) and `e845c4a` (the security review's
 fixes) on `feat/browser-client`, pushed to `feat/account-password-rule` of

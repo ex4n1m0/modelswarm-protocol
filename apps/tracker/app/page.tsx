@@ -88,6 +88,7 @@ import { DESCRIPTION, SITE_NAME, SITE_URL, TITLE } from "./site";
 import { LiveCounts } from "./live-counts";
 import { SectionNav } from "./section-nav";
 import SignIn from "./sign-in";
+import { SignupSeats } from "./signup-seats";
 import styles from "./landing.module.css";
 
 // The headings' face: one Latin subset (27 KB), self-hosted under the SIL
@@ -340,6 +341,11 @@ export default function Home() {
               </li>
             ))}
           </ul>
+          {/* The sign-up policy, in the account's own words (ADR-053): how
+              many of the first open accounts are left, and that after them
+              sign-up is by invitation — the real count, from /api/v1/stats,
+              rendered only when it could be read. */}
+          <SignupSeats />
           <SignIn />
         </section>
 

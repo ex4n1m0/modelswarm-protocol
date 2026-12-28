@@ -295,6 +295,21 @@
   color: var(--paper);
   font-weight: 650;
 }
+/* The sign-up policy line (ADR-053): the same row-shape as a benefit — one
+   hairline above, the bold lead in paper, the rest in the muted paper — so
+   it reads as one more word of the account's offer, not a decoration. */
+.seats {
+  margin: 0;
+  padding: 1.2rem 0 0.4rem;
+  border-top: 1px solid var(--rule-on-ink);
+  font-size: 1rem;
+  line-height: 1.5;
+  color: var(--paper-2);
+}
+.seats b {
+  color: var(--paper);
+  font-weight: 650;
+}
 /* The one way in to the browser client by link, on the ink: paper, not the
    page's brown, which does not read there. */
 /* Two classes before the element: the same weight as the .dz scope's own

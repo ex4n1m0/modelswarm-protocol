@@ -28,7 +28,48 @@ describe("I1 GET /api/v1/stats", () => {
       clientsServed: 0,
       downloadsTotal: 0,
       accounts: 0,
+      signupOpen: false,
+      openSeatsLeft: null,
+      openSeatsTotal: null,
     });
+  });
+
+  it("says how sign-up stands (ADR-053): closed by default, and open with the seats left once the flag is up", async () => {
+    // Closed: the three fields are silent, not zero — nothing may be said.
+    expect(await stats()).toMatchObject({ signupOpen: false, openSeatsLeft: null, openSeatsTotal: null });
+    // Open with the policy's default ten seats: ten left of ten, no accounts yet.
+    rig = makeRig({ accountSignupOpen: true, accountOpenSeats: 10 });
+    expect(await stats()).toMatchObject({ signupOpen: true, openSeatsLeft: 10, openSeatsTotal: 10 });
+    // Every account counts — the owner's own included (the signup route's rule).
+    await rig.store.createAccountUser({
+      userId: "u-stat-1",
+      userName: "statsuser",
+      passwordHash: "x",
+      displayName: "Stats User",
+      createdAt: Date.UTC(2026, 11, 20, 12, 0, 0),
+    });
+    expect(await stats()).toMatchObject({ signupOpen: true, openSeatsLeft: 9, openSeatsTotal: 10 });
+    // Nine more: the seats are taken, and the count clamps at zero — never
+    // a negative remainder, whatever the limit says against the accounts.
+    for (let i = 2; i <= 10; i++) {
+      await rig.store.createAccountUser({
+        userId: `u-stat-${i}`,
+        userName: `statsuser${i}`,
+        passwordHash: "x",
+        displayName: `Stats User ${i}`,
+        createdAt: Date.UTC(2026, 11, 20, 12, 0, i),
+      });
+    }
+    expect(await stats()).toMatchObject({ signupOpen: true, openSeatsLeft: 0, openSeatsTotal: 10 });
+    // One past the limit: still zero left, never negative.
+    await rig.store.createAccountUser({
+      userId: "u-stat-11",
+      userName: "statsuser11",
+      passwordHash: "x",
+      displayName: "Stats User 11",
+      createdAt: Date.UTC(2026, 11, 20, 12, 0, 11),
+    });
+    expect(await stats()).toMatchObject({ signupOpen: true, openSeatsLeft: 0, openSeatsTotal: 10 });
   });
 
   it("counts accounts for the landing page — the total, and nothing else", async () => {

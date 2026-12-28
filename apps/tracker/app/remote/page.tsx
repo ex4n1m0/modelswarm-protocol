@@ -272,6 +272,57 @@ export default function RemotePage() {
     await signInWith(userName.trim(), password);
   }
 
+  /** The create-account side of the landing's box (ADR-053): the same hand,
+   *  a different call — POST /api/v1/account/signup instead of login, then
+   *  the same start (the cookie is set; the key derives from the password).
+   *  A refusal is said on the form in the server's words, the taken name in
+   *  one of its own. */
+  async function signUpWith(name: string, secret: string, inviteCode: string): Promise<void> {
+    const identity = hold.current?.identity;
+    if (!identity) return;
+    setBusy(true);
+    setStage({ kind: "signin", note: null });
+    try {
+      const res = await fetch("/api/v1/account/signup", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          userName: name,
+          password: secret,
+          displayName: name,
+          ...(inviteCode.trim() ? { inviteCode: inviteCode.trim() } : {}),
+        }),
+      });
+      if (!res.ok) {
+        const parsed = (await res.json().catch(() => null)) as { error?: { code?: string; message: string } } | null;
+        const code = parsed?.error?.code;
+        const note =
+          code === "name_taken"
+            ? "That user name is already taken — try another, or sign in if it is yours."
+            : (parsed?.error?.message ?? `sign-up failed (${res.status})`);
+        setStage({ kind: "signin", note });
+        setBusy(false);
+        return;
+      }
+      try {
+        await start(secret, identity);
+      } catch {
+        const ended = await logoutOnSite(fetchImpl);
+        if (!ended) {
+          releaseIdentity();
+          endHere({ kind: "unended" });
+          setBusy(false);
+          return;
+        }
+        setStage({ kind: "signin", note: START_FAILED });
+      }
+    } catch {
+      setStage({ kind: "signin", note: "network error — try again" });
+    }
+    setBusy(false);
+  }
+
   // The landing's sign-in box left two fields for this page: sign in with
   // them, once the form is up and the identity's lock is held — their press
   // there is answered here. Taken once: a second arrival at the form (a
@@ -288,7 +339,11 @@ export default function RemotePage() {
     }
     if (handed.kind === "none") return;
     setUserName(handed.fields.userName);
-    void signInWith(handed.fields.userName, handed.fields.password);
+    if (handed.fields.intent === "signup") {
+      void signUpWith(handed.fields.userName, handed.fields.password, handed.fields.inviteCode ?? "");
+    } else {
+      void signInWith(handed.fields.userName, handed.fields.password);
+    }
   }, [stage.kind]);
 
   // The form's words do not outlive the form.
@@ -441,6 +496,12 @@ export default function RemotePage() {
           <button type="submit" className={`btn ${s.wide}`} disabled={busy}>
             {busy ? "working…" : "sign in"}
           </button>
+          <p style={{ margin: "1rem 0 0", fontSize: "0.82rem", color: "var(--text-3)" }}>
+            New to Deeparzak?{" "}
+            <a href="/?create=1" style={{ color: "var(--accent)" }}>
+              Create an account
+            </a>
+          </p>
         </form>
       </main>
     );

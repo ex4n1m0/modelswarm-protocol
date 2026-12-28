@@ -1,10 +1,17 @@
 "use client";
 
 // /account — the signed-in dashboard: who you are, an "Add a machine" card
-// (pairing code from the desktop app), and your machines table with Revoke
-// and Rename. All refreshes are user-triggered — no polling, no timers.
+// (pairing code from the desktop app), your machines table with Revoke and
+// Rename, your invitation codes (ADR-053: ten single-use codes each account
+// owns), and a "Change password" card (ADR-053). All refreshes are
+// user-triggered — no polling, no timers.
 
 import { useEffect, useState } from "react";
+import { formatInviteCode } from "@/lib/invite-code";
+import { PASSWORD_RULE_TEXT } from "@/lib/password-rule-text";
+
+/** The account password rule's check (lib/password-policy), on demand. */
+const loadPasswordPolicy = () => import("@/lib/password-policy");
 
 interface Me {
   userId: string;
@@ -21,6 +28,14 @@ interface Machine {
   approvedAt: string | null;
   lastSeenAt: string | null;
   roomSuffix: string | null;
+}
+
+/** One of the account's invitation codes (migration 0020, ADR-053). */
+interface Invite {
+  code: string;
+  createdAt: number;
+  usedAt: number | null;
+  usedBy: string | null;
 }
 
 /** Online window for the machine heartbeat's last-seen touch (0009). The
@@ -66,6 +81,17 @@ export default function AccountDashboardPage() {
   const [rowBusy, setRowBusy] = useState(false);
   const [addInfo, setAddInfo] = useState<string | null>(null);
   const [signOutBusy, setSignOutBusy] = useState(false);
+  // Invitation codes (ADR-053).
+  const [invites, setInvites] = useState<Invite[] | null>(null);
+  const [inviteError, setInviteError] = useState<string | null>(null);
+  /** The code whose link was copied last — said on its own button. */
+  const [copied, setCopied] = useState<string | null>(null);
+  // Change password (ADR-053).
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [showNew, setShowNew] = useState(false);
+  const [pwBusy, setPwBusy] = useState(false);
+  const [pwError, setPwError] = useState<string | null>(null);
 
   async function load(): Promise<boolean> {
     const meRes = await fetch("/api/v1/account/me", { credentials: "same-origin" });
@@ -83,7 +109,70 @@ export default function AccountDashboardPage() {
       const body = (await machinesRes.json()) as { machines: Machine[] };
       setMachines(body.machines);
     }
+    // The invitation codes: made on this first look for an account that
+    // predates them (ensureAccountInvites on the server).
+    try {
+      const invitesRes = await fetch("/api/v1/account/invites", { credentials: "same-origin" });
+      if (invitesRes.ok) {
+        const body = (await invitesRes.json()) as { invites: Invite[] };
+        setInvites(body.invites);
+        setInviteError(null);
+      } else {
+        setInviteError(`could not load your invitations (${invitesRes.status})`);
+      }
+    } catch {
+      setInviteError("could not load your invitations — network error");
+    }
     return true;
+  }
+
+  /** Copy an invitation link for one code: this site with ?invite=CODE, which
+   *  opens the landing's box in its create mode with the code filled in. */
+  async function copyInvite(code: string) {
+    try {
+      await navigator.clipboard.writeText(`${window.location.origin}/?invite=${code}`);
+      setCopied(code);
+    } catch {
+      setCopied(null);
+    }
+  }
+
+  /** Change the password (ADR-053). The server verifies the current one,
+   *  applies the rule, signs every computer and browser out and clears this
+   *  session's cookie; the page then goes to the sign-in page, which says
+   *  what happened. */
+  async function changePassword(e: React.FormEvent) {
+    e.preventDefault();
+    setPwBusy(true);
+    setPwError(null);
+    try {
+      try {
+        const { passwordProblem } = await loadPasswordPolicy();
+        const weak = passwordProblem(newPassword, me?.userName ?? "");
+        if (weak) {
+          setPwError(weak);
+          setPwBusy(false);
+          return;
+        }
+      } catch {
+        // The server's check stands in.
+      }
+      const res = await fetch("/api/v1/account/password/change", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ currentPassword, newPassword }),
+      });
+      if (res.ok) {
+        window.location.assign("/account/login?changed=1");
+        return;
+      }
+      const body = (await res.json().catch(() => null)) as { error?: { message: string } } | null;
+      setPwError(body?.error?.message ?? `change failed (${res.status})`);
+    } catch {
+      setPwError("network error — try again");
+    }
+    setPwBusy(false);
   }
 
   useEffect(() => {
@@ -194,7 +283,7 @@ export default function AccountDashboardPage() {
     <main className="acct-shell">
       <div className="acct-card" style={{ width: "min(94vw, 880px)", margin: "1.5rem 0" }}>
         <div style={{ display: "flex", alignItems: "baseline", gap: "0.8rem", flexWrap: "wrap" }}>
-          <a href="/" style={{ color: "var(--accent)", fontSize: "0.8rem", textDecoration: "none" }}>← modelswarm.deepflux.space</a>
+          <a href="/" style={{ color: "var(--accent)", fontSize: "0.8rem", textDecoration: "none" }}>← remote.deepflux.space</a>
           <span style={{ flex: 1 }} />
           <button
             type="button"
@@ -357,6 +446,88 @@ export default function AccountDashboardPage() {
             </tbody>
           </table>
         </div>
+
+        {(invites !== null || inviteError !== null) && (
+          <div className="acct-card" style={{ background: "var(--bg)", marginTop: "1.2rem", padding: "1rem 1.1rem" }}>
+            <h2 style={{ margin: "0 0 0.5rem" }}>Invite people</h2>
+            <p style={{ color: "var(--text-2)", fontSize: "0.8rem", margin: "0 0 0.8rem", lineHeight: 1.6 }}>
+              Every account has ten invites, one person each. Send a link to someone you want on Deeparzak — it opens the
+              create-account box with the code filled in. After the first ten accounts, nobody can create one without a code.
+            </p>
+            {invites && (
+              <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "grid", gap: "0.45rem" }}>
+                {invites.map((inv) => (
+                  <li key={inv.code} style={{ display: "flex", alignItems: "center", gap: "0.7rem", flexWrap: "wrap", fontSize: "0.9rem" }}>
+                    <span style={{ fontFamily: "var(--mono)", letterSpacing: "0.08em", color: inv.usedAt !== null ? "var(--text-3)" : "var(--text)" }}>
+                      {formatInviteCode(inv.code)}
+                    </span>
+                    {inv.usedAt !== null ? (
+                      <span style={{ color: "var(--text-3)", fontSize: "0.78rem" }}>used{inv.usedBy ? ` by ${inv.usedBy}` : ""}</span>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn ghost"
+                        onClick={() => void copyInvite(inv.code)}
+                        style={{ padding: "0.2rem 0.6rem", fontSize: "0.72rem" }}
+                      >
+                        {copied === inv.code ? "link copied" : "Copy invite link"}
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {inviteError && <p role="alert" style={{ margin: "0.7rem 0 0", fontSize: "0.82rem", color: "#E07A7A" }}>{inviteError}</p>}
+          </div>
+        )}
+
+        <form onSubmit={changePassword} className="acct-card" style={{ background: "var(--bg)", marginTop: "1.2rem", padding: "1rem 1.1rem" }}>
+          <h2 style={{ margin: "0 0 0.5rem" }}>Change password</h2>
+          <p style={{ color: "var(--text-2)", fontSize: "0.8rem", margin: "0 0 0.8rem", lineHeight: 1.6 }}>
+            Changing your password signs out every computer, browser tab and this website. Your account&apos;s room is
+            re-keyed too: the Only Humans Chat starts fresh, and each computer joins again when you sign in with the new
+            password.
+          </p>
+          <div style={{ display: "grid", gap: "0.7rem", maxWidth: "26rem" }}>
+            <label className="acct-label" style={{ marginBottom: 0 }}>
+              CURRENT PASSWORD
+              <input
+                className="acct-input"
+                type={showNew ? "text" : "password"}
+                autoComplete="current-password"
+                value={currentPassword}
+                onChange={(e) => setCurrentPassword(e.target.value)}
+                required
+                maxLength={256}
+              />
+            </label>
+            <label className="acct-label" style={{ marginBottom: 0 }}>
+              NEW PASSWORD
+              <input
+                className="acct-input"
+                type={showNew ? "text" : "password"}
+                autoComplete="new-password"
+                value={newPassword}
+                onChange={(e) => setNewPassword(e.target.value)}
+                required
+                maxLength={256}
+              />
+              <span style={{ display: "block", marginTop: 6, letterSpacing: "normal", textTransform: "none", fontWeight: 400, fontSize: "0.78rem", lineHeight: 1.5 }}>
+                {PASSWORD_RULE_TEXT}
+              </span>
+            </label>
+            <label style={{ display: "inline-flex", alignItems: "center", gap: "0.45rem", fontSize: "0.8rem", color: "var(--text-2)", cursor: "pointer" }}>
+              <input type="checkbox" checked={showNew} onChange={(e) => setShowNew(e.target.checked)} />
+              Show passwords
+            </label>
+            <div>
+              <button type="submit" className="btn" disabled={pwBusy} style={{ border: 0, cursor: pwBusy ? "default" : "pointer", opacity: pwBusy ? 0.6 : 1 }}>
+                {pwBusy ? "changing…" : "Change password"}
+              </button>
+            </div>
+          </div>
+          {pwError && <p role="alert" style={{ margin: "0.7rem 0 0", fontSize: "0.82rem", color: "#E07A7A" }}>{pwError}</p>}
+        </form>
       </div>
     </main>
   );

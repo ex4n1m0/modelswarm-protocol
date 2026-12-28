@@ -156,6 +156,9 @@ a.dl .fmt { color: var(--text-3); font-family: var(--mono); font-size: 0.72rem; 
      between its rows. */
   --paper-2: #cfc6b6;
   --rule-on-ink: rgba(234, 226, 212, 0.26);
+  /* A refusal on the ink (ADR-053: the create box's weak-password sentence):
+     a soft red 8.5:1 against the ink. */
+  --alert-on-ink: #f2b5a3;
   /* The shared table-row hover paints --surface-2 under the row (navy on
      the other routes); on the paper it is the tint. --surface goes with it,
      though the landing draws no card. */

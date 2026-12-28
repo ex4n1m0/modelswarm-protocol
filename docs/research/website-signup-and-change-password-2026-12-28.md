@@ -1,10 +1,17 @@
 # Website sign-up and changing a password — a study (2026-12-28)
 
-Status: **study for the owner's decision. Nothing in it is built or
-deployed.** It answers: how to let a person create an account on the
-website, and how to let a signed-in person change their password — what
-exists today, what a password change does to the account's sealed data,
-what good practice says, and the options with a recommendation.
+Status: **decided by the owner on 2026-12-28** ("yes let's do 1 and 2, don't
+do option B … open for the first 10 people, after that only by invite, each
+person will have 10 invites … if we don't need to change the app is
+better"); being built as ADR-053. The study answers: how to let a person
+create an account on the website, and how to let a signed-in person change
+their password — what existed before, what a password change does to the
+account's sealed data, what good practice says, and the options with a
+recommendation. **A correction (2026-12-28, caught while building):** the
+first version of this study said the admin reset leaves website sessions
+alive. It does not: `setAccountUserPassword` deletes every `user_sessions`
+row of the user (both stores), so a reset — and a change — signs the
+website and browsers out too; the text below is corrected.
 
 The two things the owner asked to work on (2026-12-28): "Create new account
 on the website, and also change password, do a study on how to best execute
@@ -87,13 +94,13 @@ these".
 - **Only an operator reset exists**: `POST /api/v1/admin/account/reset-password`
   (`X-MSP-Admin` = `ADMIN_TOKEN`), body `{userName, newPassword}`: the
   password rule, then **end every machine binding and device session**
-  (`endAccountDevices`), then store the new hash. **`ADMIN_TOKEN` is not set
-  on the VM** (`deploy-vm/README.md`), so today there is no way to set a
-  password over HTTP in production.
+  (`endAccountDevices`), then store the new hash (`setAccountUserPassword`,
+  which **also deletes every `user_sessions` row of the user** — both
+  stores). **`ADMIN_TOKEN` is not set on the VM** (`deploy-vm/README.md`),
+  so today there is no way to set a password over HTTP in production.
 - `endAccountDevices` (`lib/store.ts:1950`, `:3900`) sets
   `account_machines.status = 'revoked'` and expires the `sessions` rows of
-  those installations; it does **not** touch `user_sessions` (website and
-  browser sessions survive a reset). "Sign out everywhere"
+  those installations. "Sign out everywhere"
   (`/api/v1/account/sessions/revoke-all`) deletes every `user_sessions` row
   of the user.
 
@@ -296,17 +303,12 @@ is needed** — machines react on their own.
 5. **In this order** (so a failure in the middle leaves the old password
    valid with the machines ended — never a new password with old sessions
    alive; the admin reset does the same): `endAccountDevices(userId, now)`
-   → `deleteAllUserSessions(userId)` → `setAccountUserPassword(userId, new
-   hash, now)`.
+   → `setAccountUserPassword(userId, new hash, now)` (which also deletes
+   every `user_sessions` row of the user — website and browsers sign out).
 6. Answer 200 `{ok: true, devicesEnded: n}` and clear the cookie
    (`sessionCookieHeader("", 0)`); log `account_password_changed` (counts
    only). The current tab is signed out too — deliberate: its key was the
    old password's and its room is gone.
-7. Also on the same pass: have the existing admin reset delete
-   `user_sessions` too (a reset after a stolen password should kill web
-   sessions as well); and raise scrypt's N to 2^17 in `lib/passwords.ts`
-   where it re-hashes (optional; the stored form is self-describing, old
-   hashes keep verifying).
 
 **Website UI — on `/account`**, a "Change password" card between the
 profile line and "Your machines":
@@ -382,15 +384,13 @@ The owner's look at the result before/after the release, as always.
 
 ## 5. The decisions the owner has to make
 
-1. **Who may create an account?** A. anyone / **B. an invitation code
-   (recommended)** / C. stay closed for now.
-2. **Password change: accept the re-key** (every computer signs in again;
-   the room and its history start fresh — recommended, no app release) —
-   or build Option B first (the account key wrapped by the password; keeps
-   the room and history; a release-sized project with a new app build)?
-3. Optional: shall `/account` and `/account/login` be restyled to the
-   landing's design and given a CSP in the same pass?
+Answered by the owner on 2026-12-28:
 
-Nothing of section 3 is built until these are answered; the two
-recommended defaults (B, Option A) can be taken as given and the work can
-start at once on the owner's "go".
+1. **Who may create an account?** — **the first 10 accounts open; after
+   that only by invitation; each account has 10 single-use invites.** (Not
+   the invitation-code `ACCOUNT_SIGNUP_CODE` of the table above: a small
+   invitation system on the website — a table of codes, 10 per account, the
+   open-seat count against 10; built as ADR-053.)
+2. **Password change: accept the re-key** — **yes; Option B is not
+   done.** No app release is needed.
+3. Restyle of `/account` and `/account/login` + CSP — not asked for now.

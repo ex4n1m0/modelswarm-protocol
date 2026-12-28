@@ -24,12 +24,11 @@
 // for a wrong user name and a wrong password alike.
 
 import * as zxcvbnModule from "zxcvbn";
+import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "./password-rule-text";
 
-export const PASSWORD_MIN_LENGTH = 12;
-export const PASSWORD_MAX_LENGTH = 128;
-
-/** The rule in one sentence, for a form hint. */
-export const PASSWORD_RULE_TEXT = `At least ${PASSWORD_MIN_LENGTH} characters, and not your user name — three or four unrelated words, or a long random one.`;
+// The rule's words and bounds live in ./password-rule-text (no estimator):
+// re-exported here so every importer of the rule keeps one name.
+export { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH, PASSWORD_RULE_TEXT } from "./password-rule-text";
 
 // What is wrong, one sentence each (a form shows it as it is).
 const TOO_SHORT = `Use at least ${PASSWORD_MIN_LENGTH} characters.`;

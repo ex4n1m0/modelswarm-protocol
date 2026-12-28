@@ -40,7 +40,12 @@ export type ErrorCode =
   // index that keeps one website session per chat identity refused —
   // another session registered the same peer id in the same instant. The
   // browser registers again at its next ask, so it is retryable.
-  | "identity_taken";
+  | "identity_taken"
+  // Additive (migration 0020, invitation codes, ADR-053): sign-up after the
+  // first ten accounts needs an unused invitation code (invite_required),
+  // and a code that is unknown or already used is refused (invite_invalid).
+  | "invite_required"
+  | "invite_invalid";
 
 /** Frozen mapping (msp-v1 §3.4). unknown_profile is 404 on public catalog
  * reads and 400 on request-body validation; call sites pick explicitly. */
@@ -74,6 +79,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   order_too_soon: 429,
   orders_unavailable: 503,
   identity_taken: 409,
+  invite_required: 403,
+  invite_invalid: 403,
 };
 
 export interface JsonErrorBody {

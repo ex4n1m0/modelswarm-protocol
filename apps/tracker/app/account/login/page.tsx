@@ -11,7 +11,7 @@
 // 800 KB of script): it is loaded on demand, when an account is created —
 // never with the page.
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type Mode = "signin" | "signup";
 
@@ -30,10 +30,30 @@ export default function AccountLoginPage() {
   const [userName, setUserName] = useState("");
   const [password, setPassword] = useState("");
   const [displayName, setDisplayName] = useState("");
+  const [inviteCode, setInviteCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** "Password changed. Sign in again." — after a change (ADR-053). */
+  const [changed, setChanged] = useState(false);
   /** The rule in one sentence, once its module is in reach (sign-up only). */
   const [passwordRule, setPasswordRule] = useState<string | null>(null);
+
+  // The address can open this page in its create mode with an invitation
+  // code filled in (?mode=signup&invite=CODE or just ?invite=CODE), and it
+  // can come from a password change (?changed=1).
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("changed") === "1") setChanged(true);
+    const invite = (params.get("invite") ?? "").trim();
+    if (params.get("mode") === "signup" || invite.length > 0) {
+      setMode("signup");
+      if (invite.length > 0) setInviteCode(invite.slice(0, 64));
+      void loadPasswordPolicy().then(
+        (policy) => setPasswordRule(policy.PASSWORD_RULE_TEXT),
+        () => setPasswordRule(null),
+      );
+    }
+  }, []);
 
   /** To the other mode. Creating an account also fetches the rule's
    *  module, so the rule is under the field before the password is typed. */
@@ -77,7 +97,12 @@ export default function AccountLoginPage() {
       const body =
         mode === "signin"
           ? { userName: userName.trim(), password }
-          : { userName: userName.trim(), password, displayName: displayName.trim() };
+          : {
+              userName: userName.trim(),
+              password,
+              displayName: displayName.trim(),
+              ...(inviteCode.trim() ? { inviteCode: inviteCode.trim() } : {}),
+            };
       const res = await fetch(path, {
         method: "POST",
         credentials: "same-origin",
@@ -104,7 +129,7 @@ export default function AccountLoginPage() {
   return (
     <main className="acct-shell">
       <form onSubmit={submit} className="acct-card" style={{ width: "min(92vw, 460px)" }}>
-        <a href="/" style={{ color: "var(--accent)", fontSize: "0.8rem", textDecoration: "none" }}>← modelswarm.deepflux.space</a>
+        <a href="/" style={{ color: "var(--accent)", fontSize: "0.8rem", textDecoration: "none" }}>← remote.deepflux.space</a>
         <h1 className="acct-title" style={{ margin: "0.9rem 0 0.4rem" }}>
           {mode === "signin" ? "Sign in" : "Create account"}
         </h1>
@@ -113,6 +138,11 @@ export default function AccountLoginPage() {
             ? "Manage the machines you enrolled from the desktop app."
             : "An account groups your installations so the site can show “your machines”."}
         </p>
+        {changed && mode === "signin" && (
+          <p role="status" style={{ margin: "0 0 1rem", fontSize: "0.85rem", lineHeight: 1.6, color: "var(--ok, #7AC97A)" }}>
+            Password changed. Sign in again with your new password — and on every computer you use.
+          </p>
+        )}
 
         {mode === "signup" && (
           <label className="acct-label">
@@ -162,6 +192,22 @@ export default function AccountLoginPage() {
             </span>
           )}
         </label>
+
+        {mode === "signup" && (
+          <label className="acct-label">
+            INVITE CODE <span style={{ letterSpacing: "normal", textTransform: "none", fontWeight: 400 }}>(if you were given one)</span>
+            <input
+              className="acct-input"
+              value={inviteCode}
+              onChange={(e) => setInviteCode(e.target.value)}
+              placeholder="ABCDE-FGHJK"
+              autoComplete="off"
+              spellCheck={false}
+              maxLength={64}
+              style={{ letterSpacing: "0.12em", fontFamily: "var(--mono)" }}
+            />
+          </label>
+        )}
 
         <button type="submit" className="btn" disabled={busy} style={{ width: "100%", border: 0, cursor: busy ? "default" : "pointer", opacity: busy ? 0.6 : 1 }}>
           {busy ? "working…" : mode === "signin" ? "sign in" : "create account"}

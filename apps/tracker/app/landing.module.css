@@ -400,6 +400,82 @@
   line-height: 1.5;
   color: var(--paper-2);
 }
+/* The password field and its reveal toggle: the toggle sits inside the
+   field, at its right, ink on paper. */
+.signInSecret {
+  position: relative;
+  display: block;
+  min-width: 0;
+}
+.signInSecretInput {
+  padding-right: 3.6rem;
+}
+.signInReveal {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  padding: 0 0.8rem;
+  background: transparent;
+  border: 0;
+  border-radius: 0 0.5rem 0.5rem 0;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.signInReveal:hover {
+  text-decoration: underline;
+}
+.signInReveal:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -2px;
+}
+/* In create mode the invitation code takes the whole row. */
+.signInInvite {
+  grid-column: 1 / -1;
+}
+.signInOptional {
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  text-transform: none;
+  color: var(--paper-2);
+}
+/* The rule's sentence (create mode), and a refusal, under the fields. */
+.signInRule {
+  margin: 0.75rem 0 0;
+  font-size: 0.875rem;
+  line-height: 1.5;
+  color: var(--paper-2);
+}
+.signInProblem {
+  margin: 0.75rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  font-weight: 600;
+  color: var(--alert-on-ink);
+}
+/* The link that switches the box between signing in and creating. */
+.signInSwitch {
+  padding: 0;
+  background: none;
+  border: 0;
+  color: var(--paper);
+  font: inherit;
+  text-decoration: underline;
+  text-decoration-color: var(--paper-2);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.signInSwitch:hover {
+  text-decoration-color: var(--paper);
+}
+.signInSwitch:focus-visible {
+  outline: 2px solid var(--paper);
+  outline-offset: 2px;
+  border-radius: 3px;
+}
 
 /* ---------- the window, in the first screen ---------- */
 .window {

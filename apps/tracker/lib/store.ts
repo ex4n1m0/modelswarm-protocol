@@ -278,6 +278,24 @@ export interface UserSessionRecord {
   expiresAt: number;
 }
 
+/** One invitation code (migration 0020, ADR-053): ten per account, single
+ *  use. `code` is ten capitals/digits, upper case, no dash (the primary
+ *  key). Unused: `usedAt` and `usedByUserId` null. */
+export interface AccountInviteRecord {
+  code: string;
+  ownerUserId: string;
+  createdAt: number;
+  usedAt: number | null;
+  usedByUserId: string | null;
+}
+
+/** What insertAccountInvites takes: a code and whose it is. */
+export interface AccountInviteCreate {
+  code: string;
+  ownerUserId: string;
+  createdAt: number;
+}
+
 /** The chat identity a browser registered on a website session (migration
  *  0018): what the machines of a room need to address the browser and to
  *  check its proof — nothing of what is said. It lives exactly as long as
@@ -665,6 +683,22 @@ export interface TrackerStore {
    *  everywhere"). Also the shared core of setAccountUserPassword's kill. */
   deleteAllUserSessions(userId: string): Promise<void>;
 
+  // -- invitation codes (migration 0020, ADR-053) -----------------------------
+  /** Insert invitation codes; one already in the table (the code is the
+   *  primary key) is left alone. Returns how many rows were inserted. */
+  insertAccountInvites(recs: AccountInviteCreate[]): Promise<number>;
+  /** Every code one account owns, used or not, oldest first. */
+  listAccountInvites(ownerUserId: string): Promise<AccountInviteRecord[]>;
+  /** One code by its stored spelling (upper case, no dashes), or null. */
+  getAccountInvite(code: string): Promise<AccountInviteRecord | null>;
+  /** Take an unused code for `userId`: the claim is one conditional update —
+   *  true only when THIS call took it; false when unknown or already used. */
+  useAccountInvite(code: string, userId: string, now: number): Promise<boolean>;
+  /** Put back a code taken by a sign-up that could not finish — only while
+   *  it is still the one `userId` took (a code another sign-up has taken
+   *  since is left as it is). */
+  releaseAccountInvite(code: string, userId: string): Promise<void>;
+
   // -- browser identities (migration 0018) ------------------------------------
   /** Register a browser's chat identity on the LIVE session `token`: its
    *  life is that session's (nothing here touches expires_at), and it ends
@@ -909,6 +943,7 @@ export class MemoryStore implements TrackerStore {
   private accountUsers = new Map<string, AccountUserRecord>(); // key: userId
   private accountUsersByName = new Map<string, string>(); // userName -> userId
   private userSessions = new Map<string, StoredUserSession>();
+  private accountInvites = new Map<string, AccountInviteRecord>(); // key: code
   private accountMachines = new Map<string, AccountMachineRecord>(); // key: `${userId}:${installationId}`
   private machineUpdates = new Map<string, MachineUpdateRecord>(); // key: installationId
   private sessionAuthorizations: Array<{
@@ -1765,6 +1800,44 @@ export class MemoryStore implements TrackerStore {
   async deleteAllUserSessions(userId: string): Promise<void> {
     for (const [token, session] of this.userSessions) {
       if (session.userId === userId) this.userSessions.delete(token);
+    }
+  }
+
+  async insertAccountInvites(recs: AccountInviteCreate[]): Promise<number> {
+    let inserted = 0;
+    for (const rec of recs) {
+      if (this.accountInvites.has(rec.code)) continue; // the primary key refuses a repeat
+      this.accountInvites.set(rec.code, { ...rec, usedAt: null, usedByUserId: null });
+      inserted += 1;
+    }
+    return inserted;
+  }
+
+  async listAccountInvites(ownerUserId: string): Promise<AccountInviteRecord[]> {
+    return [...this.accountInvites.values()]
+      .filter((inv) => inv.ownerUserId === ownerUserId)
+      .sort((a, b) => a.createdAt - b.createdAt || a.code.localeCompare(b.code))
+      .map((inv) => ({ ...inv }));
+  }
+
+  async getAccountInvite(code: string): Promise<AccountInviteRecord | null> {
+    const rec = this.accountInvites.get(code);
+    return rec ? { ...rec } : null;
+  }
+
+  async useAccountInvite(code: string, userId: string, now: number): Promise<boolean> {
+    const rec = this.accountInvites.get(code);
+    if (!rec || rec.usedAt !== null) return false;
+    rec.usedAt = now;
+    rec.usedByUserId = userId;
+    return true;
+  }
+
+  async releaseAccountInvite(code: string, userId: string): Promise<void> {
+    const rec = this.accountInvites.get(code);
+    if (rec && rec.usedByUserId === userId) {
+      rec.usedAt = null;
+      rec.usedByUserId = null;
     }
   }
 
@@ -3508,6 +3581,74 @@ export class PgStore implements TrackerStore {
 
   async deleteAllUserSessions(userId: string): Promise<void> {
     await this.query(`DELETE FROM user_sessions WHERE user_id = $1`, [userId]);
+  }
+
+  // -- invitation codes (migration 0020, ADR-053) -----------------------------
+
+  async insertAccountInvites(recs: AccountInviteCreate[]): Promise<number> {
+    let inserted = 0;
+    for (const rec of recs) {
+      // ON CONFLICT DO NOTHING on the primary key (code): a repeat or a
+      // collision is skipped and answers no row.
+      const rows = await this.query(
+        `INSERT INTO account_invites (code, owner_user_id, created_at)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (code) DO NOTHING
+         RETURNING code`,
+        [rec.code, rec.ownerUserId, PgStore.iso(rec.createdAt)],
+      );
+      if (rows.length > 0) inserted += 1;
+    }
+    return inserted;
+  }
+
+  private static rowToAccountInvite(row: Record<string, unknown>): AccountInviteRecord {
+    return {
+      code: row.code as string,
+      ownerUserId: row.owner_user_id as string,
+      createdAt: (row.created_at as Date).getTime(),
+      usedAt: row.used_at === null || row.used_at === undefined ? null : (row.used_at as Date).getTime(),
+      usedByUserId: (row.used_by_user_id as string | null) ?? null,
+    };
+  }
+
+  async listAccountInvites(ownerUserId: string): Promise<AccountInviteRecord[]> {
+    const rows = await this.query(
+      `SELECT code, owner_user_id, created_at, used_at, used_by_user_id
+       FROM account_invites WHERE owner_user_id = $1
+       ORDER BY created_at ASC, code ASC`,
+      [ownerUserId],
+    );
+    return rows.map((row) => PgStore.rowToAccountInvite(row as Record<string, unknown>));
+  }
+
+  async getAccountInvite(code: string): Promise<AccountInviteRecord | null> {
+    const rows = await this.query(
+      `SELECT code, owner_user_id, created_at, used_at, used_by_user_id
+       FROM account_invites WHERE code = $1`,
+      [code],
+    );
+    return rows[0] ? PgStore.rowToAccountInvite(rows[0] as Record<string, unknown>) : null;
+  }
+
+  async useAccountInvite(code: string, userId: string, now: number): Promise<boolean> {
+    // ONE conditional update is the claim: two sign-ups racing on one code
+    // cannot both get a row back.
+    const rows = await this.query(
+      `UPDATE account_invites SET used_at = $3, used_by_user_id = $2
+       WHERE code = $1 AND used_at IS NULL
+       RETURNING code`,
+      [code, userId, PgStore.iso(now)],
+    );
+    return rows.length === 1;
+  }
+
+  async releaseAccountInvite(code: string, userId: string): Promise<void> {
+    await this.query(
+      `UPDATE account_invites SET used_at = NULL, used_by_user_id = NULL
+       WHERE code = $1 AND used_by_user_id = $2`,
+      [code, userId],
+    );
   }
 
   // -- browser identities (migration 0018) -----------------------------------

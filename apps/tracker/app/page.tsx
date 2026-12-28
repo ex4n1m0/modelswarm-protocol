@@ -479,7 +479,7 @@ export default function Home() {
             <li className={styles.step}>
               <span className={styles.stepNo}>02</span>
               <h3>Sign in once per machine</h3>
-              <p>Create your account on the app’s first screen. Every machine that signs in with it appears in your list.</p>
+              <p>Create your account here on the website, or on the app’s first screen. Every machine that signs in with it appears in your list.</p>
             </li>
             <li className={styles.step}>
               <span className={styles.stepNo}>03</span>

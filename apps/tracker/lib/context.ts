@@ -6,6 +6,7 @@ import { getStore, type TrackerStore } from "@/lib/store";
 import { publicKeyOf, type KeyPair } from "@/lib/crypto";
 import { parseCanaryPins } from "@/lib/challenge";
 import { RateLimiter, DEFAULT_RATE_LIMITS, type RateLimits } from "@/lib/ratelimit";
+import { ACCOUNT_INVITES_PER_USER, SIGNUP_OPEN_ACCOUNTS } from "@/lib/constants";
 
 export interface TrackerContext {
   store: TrackerStore;
@@ -31,6 +32,15 @@ export interface TrackerContext {
    *  closed). The owner flips it at deploy — /account/signup returns 403
    *  signup_closed while closed. */
   accountSignupOpen: boolean;
+  /** The first accounts that may sign up without an invitation (env
+   *  ACCOUNT_OPEN_SEATS, default SIGNUP_OPEN_ACCOUNTS = 10; ADR-053).
+   *  Counted against all accounts; from the next one an invitation code is
+   *  needed. */
+  accountOpenSeats: number;
+  /** Invitation codes each account owns (env ACCOUNT_INVITES_PER_USER,
+   *  default ACCOUNT_INVITES_PER_USER = 10): single use, one new account
+   *  each. */
+  accountInvitesPerUser: number;
   /** Pinned greedy-canary possession digests per profile (env
    *  MSP_CANARY_PINS, JSON profileId -> "sha256:<64 hex>"; D16 / ADR-028
    *  §7). Null = unset (v0 legacy mode: nonce-bound prompt, no digest).
@@ -93,6 +103,8 @@ function buildDefaultContext(): TrackerContext {
     autoApproveDevices: process.env.DEVICE_AUTO_APPROVE === "1",
     deviceApprovalCap: envInt("DEVICE_APPROVAL_CAP", 250),
     accountSignupOpen: process.env.ACCOUNT_SIGNUP_OPEN === "1",
+    accountOpenSeats: envInt("ACCOUNT_OPEN_SEATS", SIGNUP_OPEN_ACCOUNTS),
+    accountInvitesPerUser: envInt("ACCOUNT_INVITES_PER_USER", ACCOUNT_INVITES_PER_USER),
     // Malformed pins fail closed at context build (see parseCanaryPins).
     canaryPins: parseCanaryPins(process.env.MSP_CANARY_PINS),
   };

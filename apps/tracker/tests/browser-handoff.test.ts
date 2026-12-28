@@ -83,6 +83,17 @@ describe("the hand from the landing's box to /remote", () => {
     expect(makeSignInHandoff().take(T)).toEqual({ kind: "none" });
   });
 
+  it("carries a create-account hand too (ADR-053): the intent and the invitation code go as they were left, copied", () => {
+    const hand = makeSignInHandoff();
+    const fields: SignInFields = { userName: "newcomer", password: "a long new password", intent: "signup", inviteCode: "ABCDE-FGHJK" };
+    hand.leave(fields, T);
+    fields.inviteCode = "CHANGED-AFTER";
+    expect(hand.take(T + 1)).toEqual(taken({ userName: "newcomer", password: "a long new password", intent: "signup", inviteCode: "ABCDE-FGHJK" }));
+    // A plain sign-in hand has no intent and no code — nothing empty is added.
+    hand.leave({ userName: "fleetowner", password: "the usual" }, T);
+    expect(hand.take(T + 1)).toEqual(taken({ userName: "fleetowner", password: "the usual" }));
+  });
+
   it("one hand per document, whoever bundles where: a second copy of the module sees what the first left", async () => {
     // The two pages are two bundles, and a bundler may copy this small
     // module into each: the hand lives under a symbol of the global
@@ -144,8 +155,13 @@ describe("the landing's sign-in box — read off its source (app/sign-in.tsx)", 
     expect(box).toContain("e.preventDefault();");
   });
 
-  it("leaves the two fields in the document's memory, then moves to /remote inside the document", () => {
-    const leaves = box.indexOf("signInHandoff.leave({ userName: name, password: secret }, Date.now());");
+  it("leaves the fields in the document's memory, then moves to /remote inside the document", () => {
+    // Sign in leaves the two fields; create mode (ADR-053) adds the intent
+    // and, when given, the invitation code — the same hand, one call.
+    expect(box).toContain(
+      "{ userName: name, password: secret, intent: \"signup\" as const, ...(invite ? { inviteCode: invite } : {}) }",
+    );
+    const leaves = box.indexOf("signInHandoff.leave(");
     const moves = box.indexOf('router.push("/remote");');
     expect(leaves).toBeGreaterThan(-1);
     expect(moves).toBeGreaterThan(leaves);
@@ -167,7 +183,7 @@ describe("the landing's sign-in box — read off its source (app/sign-in.tsx)", 
     expect(box.indexOf("form.reset();")).toBeLessThan(box.indexOf('router.push("/remote");'));
     // Not to be pressed again for the same hand: the button waits, disabled.
     expect(box).toContain('disabled={moving}');
-    expect(box).toContain('{moving ? "working…" : "Sign in"}');
+    expect(box).toContain('{moving ? "working…" : mode === "signup" ? "Create account" : "Sign in"}');
     expect(box.indexOf("setMoving(true);")).toBeGreaterThan(leaves);
   });
 
@@ -177,6 +193,7 @@ describe("the landing's sign-in box — read off its source (app/sign-in.tsx)", 
     expect(box).toContain('form.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.value ?? ""');
     expect(box).toContain('const name = typed("username").trim();');
     expect(box).toContain('const secret = typed("password");');
+    expect(box).toContain('const invite = typed("inviteCode").trim();');
   });
 
   it("forgets the hand when its document goes away — a page kept in the browser's back-forward cache holds none", () => {
@@ -190,22 +207,52 @@ describe("the landing's sign-in box — read off its source (app/sign-in.tsx)", 
     expect(box.match(/\bremoveEventListener\(/g)).toHaveLength(1);
   });
 
-  it("asks for a user name and a password, the password never shown, both for a password manager", () => {
-    expect(box).toContain('type="password"');
-    expect(box).toContain('autoComplete="current-password"');
+  it("asks for a user name and a password, hidden until the reveal toggle, both for a password manager", () => {
+    // Since ADR-053 the password is hidden by default and can be revealed
+    // (NIST: offer a show-password option) — a button that is not a submit.
+    expect(box).toContain('type={showPassword ? "text" : "password"}');
+    expect(box).toContain('autoComplete={mode === "signup" ? "new-password" : "current-password"}');
     expect(box).toContain('autoComplete="username"');
     expect(box).toContain('name="password"');
     expect(box).toContain('name="username"');
-    expect(box).not.toMatch(/type="text"[^>]*password/i);
-    // The same bounds as /remote's own form.
+    expect(box).toContain('aria-pressed={showPassword}');
+    expect(box).not.toMatch(/type="text"[^>]*name="password"/);
+    // The same bounds as /remote's own form, the widest the rule accepts.
     expect(box).toContain("maxLength={32}");
-    expect(box).toContain("maxLength={256}");
+    expect(box).toContain("maxLength={PASSWORD_MAX_LENGTH * 2}");
   });
 
-  it("does no check of its own that the site does not do better: both fields filled, nothing more", () => {
+  it("in create mode it loads the rule on demand and refuses a weak password under the field; sign-in checks nothing", () => {
+    expect(box).toContain('const loadPasswordPolicy = () => import("@/lib/password-policy");');
+    expect(box).toContain("if (mode === \"signup\") {");
+    expect(box).toContain("const weak = passwordProblem(secret, name);");
+    expect(box).toContain("if (weak) {");
+    // A weak password is said under the field and is not left for /remote.
+    const weakAt = box.indexOf("if (weak) {");
+    expect(box.indexOf("setProblem(weak);", weakAt)).toBeGreaterThan(weakAt);
+    expect(box.indexOf("setProblem(weak);", weakAt)).toBeLessThan(box.indexOf("signInHandoff.leave("));
+    // Only the two fields are required here; the password's other bounds are
+    // the estimator's, not a hand-made length check. (The invitation code's
+    // `invite.length > 0` is a filled-or-not test, not a password bound.)
     expect(box).toContain("if (!name || !secret) return;");
-    expect(box).not.toMatch(/length\s*[<>]=?\s*\d/);
-    expect(box).not.toMatch(/passwordProblem|password-policy/);
+    expect(box).not.toMatch(/secret\.length\s*[<>]=?\s*\d/);
+    expect(box).not.toMatch(/password\.length\s*[<>]=?\s*\d/);
+  });
+
+  it("has the create-account mode of ADR-053: a mode switch, the invitation field in create mode only, a link-opened mode", () => {
+    expect(box).toContain('{mode === "signup" ? "Create an account" : "Sign in to your account"}');
+    expect(box).toContain("function switchMode()");
+    expect(box).toContain("Create an account");
+    // The invitation code: an input named inviteCode, in create mode only,
+    // handed only when one was typed.
+    expect(box).toContain('name="inviteCode"');
+    expect(box).toContain("{mode === \"signup\" && (");
+    expect(box).toContain("(invite ? { inviteCode: invite } : {})");
+    // ?invite=CODE or ?create=1 opens the box in create mode (read, not written).
+    expect(box).toContain('params.get("invite")');
+    expect(box).toContain('params.get("create") !== "1"');
+    // The rule's sentence is shown in create mode only.
+    expect(box).toContain("{mode === \"signup\" && rule && !problem && <p className={styles.signInRule}>{rule}</p>}");
   });
 
   it("says what it needs when the browser runs no script at all", () => {
@@ -259,7 +306,7 @@ describe("/remote takes the hand — read off its source (app/remote/page.tsx)",
     const direct = page.match(/setStage\(\{ kind: "(?:blocked|unended)"/g) ?? [];
     expect(direct).toEqual([]);
     expect(page.match(/endHere\(\{ kind: "blocked"/g)).toHaveLength(2);
-    expect(page.match(/endHere\(\{ kind: "unended"/g)).toHaveLength(3);
+    expect(page.match(/endHere\(\{ kind: "unended"/g)).toHaveLength(4); // start, sign-in, sign-up (ADR-053), end session
   });
 
   it("one sign-in for both doors: the form and the hand run the same function, and one request goes out", () => {
@@ -268,5 +315,25 @@ describe("/remote takes the hand — read off its source (app/remote/page.tsx)",
     const signInWith = page.slice(page.indexOf("async function signInWith("), page.indexOf("async function signIn("));
     expect(signInWith).toContain('body: JSON.stringify({ userName: name, password: secret }),');
     expect(signInWith).toContain("await start(secret, identity);");
+  });
+
+  it("takes a create-account hand to its own call (ADR-053): signup instead of login, then the same start", () => {
+    expect(handBody).toContain('if (handed.fields.intent === "signup") {');
+    expect(handBody).toContain('void signUpWith(handed.fields.userName, handed.fields.password, handed.fields.inviteCode ?? "");');
+    // Only signup hands take this path: an ordinary hand signs in as before.
+    expect(handBody).toContain("} else {");
+    expect(handBody).toContain("void signInWith(handed.fields.userName, handed.fields.password);");
+    const signUpWith = page.slice(page.indexOf("async function signUpWith("), page.indexOf("// The landing's sign-in box left two fields for this page"));
+    expect(signUpWith).toContain('fetch("/api/v1/account/signup"');
+    expect(signUpWith).toContain('body: JSON.stringify({');
+    expect(signUpWith).toContain("userName: name,");
+    expect(signUpWith).toContain("password: secret,");
+    expect(signUpWith).toContain("displayName: name,");
+    expect(signUpWith).toContain("...(inviteCode.trim() ? { inviteCode: inviteCode.trim() } : {}),");
+    expect(signUpWith).toContain("await start(secret, identity);");
+    // The taken name gets its own sentence; anything else is the server's.
+    expect(signUpWith).toContain('code === "name_taken"');
+    expect(signUpWith).toContain("That user name is already taken");
+    expect(page.match(/fetch\("\/api\/v1\/account\/signup"/g)).toHaveLength(1);
   });
 });

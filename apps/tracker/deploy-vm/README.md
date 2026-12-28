@@ -20,8 +20,10 @@ this folder is how it is run.
 The env file holds these names: `ACCOUNT_DATABASE_URL`,
 `ACCOUNT_DATABASE_CA_B64`, `DM1_HUB_STORE_URL`, `DM1_HUB_STORE_TOKEN`,
 `MODEL_ID`, `MODEL_API_KEY`, `MSP_HUB_SEED`, `DEVICE_AUTO_APPROVE`,
-`VERCEL_ENV`, `RELAY_TICKET_PRIVATE_KEY`, `RELAY_URL` and
-`RELAY_TICKET_KEY_ID`. The list is derived, not remembered: search the
+`VERCEL_ENV`, `RELAY_TICKET_PRIVATE_KEY`, `RELAY_URL`,
+`RELAY_TICKET_KEY_ID` and — since ADR-053 (2026-12-28) —
+`ACCOUNT_SIGNUP_OPEN=1`, which turns website sign-up on under the
+invitation policy below. The list is derived, not remembered: search the
 site's own code for what it reads —
 
 ```
@@ -38,9 +40,23 @@ On 2026-12-27 that search was done after the move, not before: the three
 `RELAY_*` names had been left out because a list written from memory said
 "no code reads them", the ticket route answered 503 for six hours, and the
 Commander could not connect (the app's ADR-033). What is left out on
-purpose: `ADMIN_TOKEN` (the admin routes stay off), the Upstash pair, and
-`ACCOUNT_SIGNUP_OPEN` — **website sign-up is closed until the owner
-decides otherwise**; one line in the file and a restart opens it. Every
+purpose: `ADMIN_TOKEN` (the admin routes stay off), the Upstash pair and
+the optional sign-up knobs. **Sign-up policy (ADR-053, migration 0020):**
+with `ACCOUNT_SIGNUP_OPEN=1` the first `ACCOUNT_OPEN_SEATS` accounts (ten
+by default, every account counted — the owner's own is one of them) may be
+created without a code; from then on `POST /api/v1/account/signup` needs an
+unused invitation `inviteCode` (403 `invite_required` / `invite_invalid`).
+Every account owns ten single-use codes (`ACCOUNT_INVITES_PER_USER`),
+made at its sign-up and, for accounts that predate the table, on the first
+look at `GET /api/v1/account/invites`; the dashboard lists them with a
+"Copy invite link" (`/?invite=CODE`). The two knobs are optional env
+overrides (`ACCOUNT_OPEN_SEATS`, `ACCOUNT_INVITES_PER_USER`). Sign-in and
+sign-up forms: the landing's account panel (`/?create=1`, `/?invite=CODE`),
+`/account/login`, and `/account` — which carries the invitation codes and
+"Change password" (`POST /api/v1/account/password/change`: current password
+verified, rule applied, every machine binding and every website session
+ended, the cookie cleared — a password change re-keys the account's room,
+so each computer signs in again with the new password). Every
 other name the code reads has a default or a substitute of its own.
 
 ## A release

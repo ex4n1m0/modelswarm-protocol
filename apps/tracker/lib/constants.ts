@@ -40,6 +40,15 @@ export const ACCOUNT_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
  *  while the user name is the one thing a guesser must name. */
 export const LOGIN_FAILURES_PER_NAME_PER_MINUTE = 5;
 
+/** Sign-up policy (ADR-053; the owner's order of 2026-12-28): the first
+ *  SIGNUP_OPEN_ACCOUNTS accounts of the service may be created without an
+ *  invitation; from then on a sign-up needs an unused invitation code.
+ *  Every account owns ACCOUNT_INVITES_PER_USER single-use codes. Both are
+ *  env-tunable (ACCOUNT_OPEN_SEATS, ACCOUNT_INVITES_PER_USER) and counted
+ *  against ALL accounts — the owner's own is one of the ten. */
+export const SIGNUP_OPEN_ACCOUNTS = 10;
+export const ACCOUNT_INVITES_PER_USER = 10;
+
 /** Room moves (ADR-046, migration 0014): a machine changes its room at most
  *  ROOM_MOVES_PER_HOUR times per ROOM_MOVES_WINDOW_MS. A room id can be
  *  computed only by a machine of the account, so moving into a candidate's

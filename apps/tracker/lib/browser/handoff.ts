@@ -25,7 +25,15 @@
 // the global registry, and a place on the global object, are the same in
 // both. It is memory and nothing else: it goes with the document.
 
-export type SignInFields = { userName: string; password: string };
+export type SignInFields = {
+  userName: string;
+  password: string;
+  /** "signup" when the landing's box was in its create-account mode (ADR-053):
+   *  /remote creates the account with these fields instead of signing in. */
+  intent?: "signup";
+  /** The invitation code the person typed or arrived with — create mode only. */
+  inviteCode?: string;
+};
 
 /** How long a left hand may be picked up. A move takes a second or two. */
 export const HANDOFF_FRESH_MS = 30_000;
@@ -52,7 +60,12 @@ export function makeSignInHandoff(freshMs: number = HANDOFF_FRESH_MS): SignInHan
   let left: { fields: SignInFields; atMs: number } | null = null;
   // The hand keeps its own copy: nothing the caller holds on to is the
   // hand's business.
-  const own = (fields: SignInFields): SignInFields => ({ userName: fields.userName, password: fields.password });
+  const own = (fields: SignInFields): SignInFields => ({
+    userName: fields.userName,
+    password: fields.password,
+    ...(fields.intent === "signup" ? { intent: "signup" as const } : {}),
+    ...(fields.inviteCode ? { inviteCode: fields.inviteCode } : {}),
+  });
   return {
     leave(fields, atMs) {
       left = { fields: own(fields), atMs };

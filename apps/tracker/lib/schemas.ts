@@ -352,7 +352,25 @@ export const AccountSignupSchema = z
   .object({
     userName: AccountUserName,
     password: AccountPasswordInput,
-    displayName: z.string().trim().min(1).max(64),
+    // Optional since ADR-053: a create form with two fields sends none and
+    // the account's display name is then its user name (the route does it).
+    displayName: z.string().trim().min(1).max(64).optional(),
+    // An invitation code (migration 0020, ADR-053): needed after the first
+    // open accounts, optional before; taken as typed — the route normalises
+    // it (capitals, no dashes).
+    inviteCode: z.string().trim().max(64).optional(),
+  })
+  .strict();
+
+/** POST /api/v1/account/password/change (ADR-053): a signed-in person's
+ *  own password change. `currentPassword` is verified like a sign-in (any
+ *  candidate reaches verification, so a wrong one is 401, not 400);
+ *  `newPassword` is only bounded here — the rule (lib/password-policy) is
+ *  applied by the route, where the account's user name is known. */
+export const AccountPasswordChangeSchema = z
+  .object({
+    currentPassword: z.string().min(1).max(ACCOUNT_PASSWORD_WIRE_MAX_UNITS),
+    newPassword: AccountPasswordInput,
   })
   .strict();
 

@@ -1,8 +1,8 @@
 # ADR-053: Accounts on the website — creating one (first ten open, then by invitation) and changing a password
 
-Status: being released on 2026-12-28 (the release record is at the end).
-The owner's decisions of 2026-12-28, after the study
-`docs/research/website-signup-and-change-password-2026-12-28.md`:
+Status: **Live** since 2026-12-28 13:05 UTC, as site release `e845c4a-1`
+(the release record is at the end). The owner's decisions of 2026-12-28,
+after the study `docs/research/website-signup-and-change-password-2026-12-28.md`:
 "yes let's do 1 and 2, don't do option B. as for who can create accounts,
 lets' make it open for the first 10 people, after that only by invite, each
 person will have 10 invites, build this system on the website, if we don't
@@ -264,3 +264,58 @@ and show their sign-in card.
 Migration 0020's rollback (`migrations-rollback/rollback-0020.sql`) drops
 `account_invites`; the release before this one is kept on the VM; the
 commits revert whole.
+
+## Release record (2026-12-28)
+
+**Commits.** `fd83465` (the feature) and `e845c4a` (the security review's
+fixes) on `feat/browser-client`, pushed to `feat/account-password-rule` of
+`ex4n1m0/modelswarm-protocol`; plus the study `31c016f`. `e845c4a` is the
+release.
+
+**The release.** `deploy-vm/site-release-pack.sh e845c4a-1`: tree equals
+the commit (0 files differ); build id `LpTZmrS_ips7e_uhDwQLj`; tarball
+21,217,685 bytes, sha256 `9b52bd05…d6cd6`; uploaded with `gcloud compute
+scp`, checksum compared on the VM. `vm-site-deploy.sh e845c4a-1` as root:
+dependencies already installed; **migrations: apply
+`0020_account_invites.sql`** (0018, 0019 skipped as already applied);
+landing on 127.0.0.1:3211 HTTP 200; service active; releases kept
+`d56ec6a-1`, `eee305d-1`, `e845c4a-1` (**rollback point `eee305d-1`**);
+disk 2.1G free, memory 471 MB available.
+
+**The flag, after the release was live** (`vm-site-signup-open.sh`, root):
+`ACCOUNT_SIGNUP_OPEN=1` appended to `/etc/deeparzak-site/env` (21 lines,
+mode 600 root: one line added, no other value touched); service
+restarted; landing 200. The order matters: with the old code the flag
+would have opened unlimited sign-ups.
+
+**Read back from outside** — `verify-site-053.sh`, **46 OK, 0 FAIL**, and
+no account created: the landing carries one policy header equal to
+`/remote`'s; `/account` and `/account/login` carry none; the build id on
+the landing, `/remote`, `/account`, `/account/login` equals the build's;
+the scripts the four pages name are served and carry `inviteCode`, `intent`,
+`/api/v1/account/signup`, `/?create=1`, `/api/v1/account/invites`,
+`/api/v1/account/password/change`, `Copy invite link`, `room is re-keyed
+too`, `Password changed. Sign in again`; `GET /api/v1/account/invites` and
+`POST /api/v1/account/password/change` answer 401 without a session (and
+with an unknown cookie); a text/plain body is refused 400; **sign-up is
+OPEN under the policy** — a weak password is answered 400 `invalid_body`
+with the rule's sentence (the closed state is 403 `signup_closed`); an
+offered unknown code and a wrongly shaped code answer 403
+`invite_invalid`; **the account count before and after was 1**; the
+manifest is unchanged (0.22.1), both installers answer whole by HEAD, the
+counted route answers 302 to a HEAD.
+
+**Not live-created:** by the standing rule no test account is created in
+production, so the invitation path itself was not driven against the live
+database; it is proven by the tests and by the real-browser rehearsal
+against the local production build with a private Postgres database (run
+before and after the review fixes: create from the landing, weak password
+refused, ten codes, invitation required without a code, `/?invite=CODE`
+prefilled, change password with old refused and new accepted). The
+owner's account is 1 of the 10 open seats; its dashboard's first look
+mints its ten codes.
+
+## Release record — the status line
+
+Live since 2026-12-28 13:05 UTC as `e845c4a-1`, with `ACCOUNT_SIGNUP_OPEN=1`
+in the VM's env file.

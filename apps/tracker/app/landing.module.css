@@ -244,6 +244,20 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+/* The world population counter (the owner's order of 2026-12-30): one
+   moving number under the technical details — the counts line's own look,
+   so it reads as a small real figure, not a heading. */
+.population {
+  margin: 1.5rem 0 0;
+  font-size: 0.9375rem;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.population b {
+  color: var(--brown-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
 
 /* The account, on the ink: the one thing a visitor must have, said first
    and in the page's own inks inverted. An eyebrow says it is required; the

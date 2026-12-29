@@ -57,13 +57,15 @@ describe("H2 no inference runtime in the tracker source", () => {
 
 describe("D3 companion: no background timers/crons in tracker source", () => {
   // D3 targets the tracker SERVICE (no server-side background work). The
-  // landing's two client islands use none either (a scroll listener and one
-  // fetch). Exactly ONE file is allowed a timer since the browser client
-  // (2026-12-27): its page, which collects its mailbox on a timed loop, as a
-  // tab must — browser code, its timer armed in an effect. The allowance is
-  // that file's NAME and nothing wider: not a directive (a "use client"
-  // module still runs on the server while it renders), not a folder.
-  const TIMER_ALLOWED = ["app/remote/page.tsx"];
+  // landing's other client islands use none either (a scroll listener and
+  // fetches). Two files are allowed a timer since the browser client and the
+  // population counter — the client's page, which collects its mailbox on a
+  // timed loop, as a tab must; and the landing's world population island,
+  // which moves a number ten times a second, as a counter must. Both are
+  // browser code, their timers armed in an effect. The allowance is each
+  // file's NAME and nothing wider: not a directive (a "use client" module
+  // still runs on the server while it renders), not a folder.
+  const TIMER_ALLOWED = ["app/remote/page.tsx", "app/world-population.tsx"];
   const hasTimer = (src: string): boolean => /\b(setTimeout|setInterval|setImmediate)\b/.test(src);
   const code = [".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs"];
   const scanned = (): string[] => [
@@ -74,7 +76,7 @@ describe("D3 companion: no background timers/crons in tracker source", () => {
       .filter((file) => existsSync(file)),
   ];
 
-  it("no setTimeout/setInterval/setImmediate anywhere in lib/app, but in the one file named", () => {
+  it("no setTimeout/setInterval/setImmediate anywhere in lib/app, but in the files named", () => {
     const offenders = scanned().filter((file) => {
       if (TIMER_ALLOWED.includes(relative(appRoot, file).split(sep).join("/"))) return false;
       return hasTimer(readFileSync(file, "utf8"));
@@ -82,7 +84,7 @@ describe("D3 companion: no background timers/crons in tracker source", () => {
     expect(offenders).toEqual([]);
   });
 
-  it("the one file allowed a timer exists, opens as browser code, and is scanned", () => {
+  it("the files allowed a timer exist, open as browser code, and are scanned", () => {
     const files = scanned().map((file) => relative(appRoot, file).split(sep).join("/"));
     for (const allowed of TIMER_ALLOWED) {
       expect(files).toContain(allowed);

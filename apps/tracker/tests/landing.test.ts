@@ -200,6 +200,21 @@ describe("Deeparzak landing", () => {
     expect(page.match(/href="\/remote"/g)).toHaveLength(1);
   });
 
+  it("has the world population counter since 2026-12-30 (the owner's order): under the technical details", () => {
+    const page = read("app/page.tsx");
+    // The page's fourth client island, under the technical details table —
+    // inside its section, below every word of it.
+    expect(page).toContain('import { WorldPopulation } from "./world-population";');
+    const details = page.indexOf("<details className={styles.details}>");
+    const counter = page.indexOf("<WorldPopulation />");
+    expect(details).toBeGreaterThan(-1);
+    expect(counter).toBeGreaterThan(details);
+    expect(counter).toBeLessThan(page.indexOf("</section>", details));
+    // The counter is a client island, not an inline script: the page has
+    // none (its CSP carries 'unsafe-inline' for Next's hydration only).
+    expect(page).not.toMatch(/<script[^>]*>\s*const URL/);
+  });
+
   it("says the account is required first, and what it gives (the owner's word of 2026-12-28)", () => {
     const page = read("app/page.tsx");
     // In the first screen, before any other section: that an account is

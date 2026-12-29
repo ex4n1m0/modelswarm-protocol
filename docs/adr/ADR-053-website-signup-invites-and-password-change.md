@@ -284,6 +284,17 @@ while sign-up is closed); the page stays static, and a failed fetch
 leaves the line quietly absent. Tests: `tests/signup-seats.test.ts` and
 `tests/stats.test.ts`. Released as `3b481bd-1`.
 
+**The world population counter, 2026-12-30 — moved the same day.** The
+owner's order placed the counter on the OnlyHumans page
+(`onlyhumans.deepflux.space`), not on this site: a first build for the
+landing (commit `facb50f`, released `facb50f-1`, with a landing-only CSP
+loosening for `api.worldbank.org`) was reverted (`8a35e80`, released
+`8a35e80-1`): the landing's policy is `connect-src 'self'` again, exactly
+as /remote's. The counter now lives in the OnlyHumans static page on the
+VM (`/opt/sites/onlyhumans/index.html` — just the number, above the
+title, with a backup of the original beside it); that page is not this
+repository's.
+
 **Commits.** `fd83465` (the feature) and `e845c4a` (the security review's
 fixes) on `feat/browser-client`, pushed to `feat/account-password-rule` of
 `ex4n1m0/modelswarm-protocol`; plus the study `31c016f`. `e845c4a` is the

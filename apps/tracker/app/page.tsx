@@ -89,7 +89,6 @@ import { LiveCounts } from "./live-counts";
 import { SectionNav } from "./section-nav";
 import SignIn from "./sign-in";
 import { SignupSeats } from "./signup-seats";
-import { WorldPopulation } from "./world-population";
 import styles from "./landing.module.css";
 
 // The headings' face: one Latin subset (27 KB), self-hosted under the SIL
@@ -573,11 +572,6 @@ export default function Home() {
               </tbody>
             </table>
           </details>
-
-          {/* The world population, moving (the owner's order of 2026-12-30):
-              the World Bank's mid-year estimate, one number — nothing else
-              of theirs is shown or kept. */}
-          <WorldPopulation />
         </section>
       </div>
 

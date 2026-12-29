@@ -31,14 +31,7 @@
 //   style-src    'self'               — the page writes no inline style: all
 //                                     of it is in its stylesheet.
 //   connect-src  'self'               — the account's APIs and the hub's, all
-//                                     on this origin. The LANDING loosens
-//                                     this ONE directive for ONE origin:
-//                                     the World Bank's open data API, read
-//                                     by the world population counter
-//                                     (2026-12-30). Nothing else third-party
-//                                     joins, and /remote keeps 'self' alone:
-//                                     the browser client must never be
-//                                     loosened for the landing's sake.
+//                                     on this origin.
 //
 // (A development server injects its styles as <style> elements and talks to
 // itself over a websocket for reloads, so /remote looks unstyled there and
@@ -57,12 +50,11 @@ const nextConfig = {
         source: "/remote/:path*",
         headers: [{ key: "Content-Security-Policy", value: REMOTE_CSP }],
       },
-      // The landing: the same policy, for the reason above, plus the World
-      // Bank's API in connect-src alone. `/` alone — the landing has no
-      // pages under it.
+      // The landing: the same policy, for the reason above. `/` alone — the
+      // landing has no pages under it.
       {
         source: "/",
-        headers: [{ key: "Content-Security-Policy", value: LANDING_CSP }],
+        headers: [{ key: "Content-Security-Policy", value: REMOTE_CSP }],
       },
     ];
   },
@@ -80,12 +72,5 @@ const REMOTE_CSP = [
   "form-action 'self'",
   "frame-ancestors 'none'",
 ].join("; ");
-
-// The landing's policy: REMOTE_CSP with the one loosening above, written as
-// a replace of the one directive so the two texts can never drift apart.
-const LANDING_CSP = REMOTE_CSP.replace(
-  "connect-src 'self'",
-  "connect-src 'self' https://api.worldbank.org",
-);
 
 export default nextConfig;

@@ -1,6 +1,6 @@
 # ADR-054 — the landing goes minimal: four lines, three buttons, and a details page that carries everything else
 
-**Status:** Live 2026-12-30 (release `<sha>-1`).
+**Status:** Live 2026-12-30 (release `a412b55-1`).
 
 ## Context
 
@@ -75,12 +75,12 @@ and its CSS lives in `landing.module.css`'s history.
 
 ## Release record (2026-12-30)
 
-- **Commits.** `<sha>` on `feat/browser-client`, pushed to
+- **Commits.** `a412b55` on `feat/browser-client`, pushed to
   `feat/account-password-rule` of `ex4n1m0/modelswarm-protocol` — the
   minimal landing, the new `app/details/page.tsx`, the retired box, the
   CSP change and the rewritten tests.
-- **The release.** `deploy-vm/site-release-pack.sh <sha>-1`; tarball
-  uploaded and checksummed; `vm-site-deploy.sh <sha>-1` as root:
+- **The release.** `deploy-vm/site-release-pack.sh a412b55-1`; tarball
+  uploaded and checksummed; `vm-site-deploy.sh a412b55-1` as root:
   migrations skipped (already applied); landing on 127.0.0.1:3211 200;
   service active; the three newest releases kept. Live read-back: the
   landing answers with the four lines and three buttons and no

@@ -284,6 +284,19 @@ while sign-up is closed); the page stays static, and a failed fetch
 leaves the line quietly absent. Tests: `tests/signup-seats.test.ts` and
 `tests/stats.test.ts`. Released as `3b481bd-1`.
 
+**Follow-up, 2026-12-30.** The owner's order: a live world population
+counter on the landing, under the technical details. Built as the page's
+fourth client island (`app/world-population.tsx` + `lib/world-population.ts`):
+the World Bank's latest mid-year estimate (CORS-open), shown moving at the
+pace its two latest annual figures imply — the owner's own arithmetic, with
+the answer treated as untrusted data (only sane annual figures are used; a
+figure without a rate shows still; an unusable answer says "Could not load
+data"). The landing's CSP loosens `connect-src` for that one origin
+(`https://api.worldbank.org`), as a replace of /remote's own text so the
+two cannot drift apart — /remote keeps `'self'` alone (`browser-csp.test.ts`
+pins both). The D3 no-timers allowance names the island file, like the
+browser client's page before it (`meta.test.ts`). Released as `facb50f-1`.
+
 **Commits.** `fd83465` (the feature) and `e845c4a` (the security review's
 fixes) on `feat/browser-client`, pushed to `feat/account-password-rule` of
 `ex4n1m0/modelswarm-protocol`; plus the study `31c016f`. `e845c4a` is the

@@ -245,251 +245,102 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* The account, on the ink: the one thing a visitor must have, said first
-   and in the page's own inks inverted. An eyebrow says it is required; the
-   display face says what it is; three lines say what it gives; the sign-in
-   box is the way in. */
-.account {
-  grid-column: 2;
-  grid-row: 1 / 3;
-  padding: 4rem clamp(1.5rem, 3vw, 2.75rem) 3.5rem clamp(1.5rem, 3vw, 2.5rem);
-  background: var(--ink);
-  color: var(--paper);
-}
-.accountEyebrow {
-  margin: 0;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--paper-2);
-}
-.accountTitle {
-  display: block;
-  margin: 0.6rem 0 0;
-  font-family: var(--font-display);
-  font-size: clamp(1.75rem, 1.25rem + 1.4vw, 2.375rem);
-  font-weight: 400;
-  line-height: 1.12;
-  letter-spacing: -0.02em;
-  text-transform: none;
-  color: var(--paper);
-}
-.accountTitle::after {
-  content: none;
-}
-.benefits {
-  display: grid;
-  margin: 1.5rem 0 0;
-  padding: 0;
-  list-style: none;
-}
-.benefits li {
-  padding: 1.2rem 0;
-  border-top: 1px solid var(--rule-on-ink);
-  font-size: 1rem;
-  line-height: 1.5;
-  color: var(--paper-2);
-}
-.benefits b {
-  color: var(--paper);
-  font-weight: 650;
-}
-/* The sign-up policy line (ADR-053): the same row-shape as a benefit — one
-   hairline above, the bold lead in paper, the rest in the muted paper — so
-   it reads as one more word of the account's offer, not a decoration. */
+/* The sign-up policy line (ADR-053, on the details page's paper since
+   ADR-054): one small line under the account's benefits — the bold lead in
+   the brown ink, the rest muted, like the counts line. */
 .seats {
-  margin: 0;
-  padding: 1.2rem 0 0.4rem;
-  border-top: 1px solid var(--rule-on-ink);
-  font-size: 1rem;
+  margin: 1.5rem 0 0;
+  font-size: 0.9375rem;
   line-height: 1.5;
-  color: var(--paper-2);
+  color: var(--ink-2);
 }
 .seats b {
-  color: var(--paper);
-  font-weight: 650;
-}
-/* The one way in to the browser client by link, on the ink: paper, not the
-   page's brown, which does not read there. */
-/* Two classes before the element: the same weight as the .dz scope's own
-   link rule in globals.css, and this one is emitted later — it no longer
-   depends on which stylesheet comes last (the review, 2026-12-28). */
-.page .account a {
-  color: var(--paper);
-  text-decoration-color: var(--paper-2);
-}
-.page .account a:hover {
-  text-decoration-color: var(--paper);
-}
-.page .account a:focus-visible {
-  outline-color: var(--paper);
-}
-/* The sign-in box (the owner's order of 2026-12-27: the login on the
-   landing page). It collects the two fields and moves to the browser
-   client — app/sign-in.tsx. On the ink everything is inverted: the fields
-   and the button are paper, what is typed is ink, the labels a muted
-   paper. A field's boundary is its fill (eleven to one against the ink),
-   so it takes no rule of its own. The button stands full width under the
-   two fields: the panel's one action. */
-.signIn {
-  margin-top: 0;
-  padding-top: 2rem;
-  border-top: 1px solid var(--rule-on-ink);
-}
-.signInLead {
-  margin: 0 0 0.875rem;
-  font-size: 1.125rem;
+  color: var(--brown-text);
   font-weight: 600;
-  color: var(--paper);
 }
-.signInRow {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 0.7rem;
-  align-items: end;
+/* The minimal landing (ADR-054, 2026-12-30): one centered column on the
+   paper — the mark, the name, three short lines, three buttons. The whole
+   page is the column: nothing else is on it. */
+.minimal {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: 3rem 1.5rem 5.5rem;
+  text-align: center;
 }
-.signInField {
-  display: grid;
-  gap: 0.3rem;
-  min-width: 0;
+.minimalMark {
+  display: block;
+  margin-bottom: 0.4rem;
 }
-.signInLabel {
-  font-size: 0.8125rem;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--paper-2);
-}
-.signInInput {
-  width: 100%;
-  min-height: 3rem;
-  padding: 0.45rem 0.8rem;
-  background: var(--paper);
-  border: 1px solid var(--paper);
-  border-radius: 0.5rem;
+.minimalName {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: clamp(2.6rem, 7vw, 4.2rem);
+  line-height: 1.05;
+  letter-spacing: -0.02em;
   color: var(--ink);
-  font: inherit;
-  font-size: 1rem;
 }
-.signInInput:hover {
-  border-color: var(--paper-2);
+.minimalWhat {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.5rem, 4.2vw, 2.25rem);
+  line-height: 1.1;
+  color: var(--ink);
 }
-/* A paper ring two pixels off a paper field: the ink between them is what
-   shows it. */
-.signInInput:focus-visible,
-.signInButton:focus-visible {
-  outline: 2px solid var(--paper);
-  outline-offset: 2px;
+.minimalSpan {
+  margin: 0;
+  font-family: var(--font-display);
+  font-size: clamp(1.25rem, 3.2vw, 1.7rem);
+  line-height: 1.1;
+  color: var(--brown-text);
 }
-.signInButton {
+.minimalHow {
+  margin: 0 0 0.4rem;
+  font-family: var(--font-display);
+  font-size: clamp(1.05rem, 2.4vw, 1.25rem);
+  line-height: 1.2;
+  color: var(--ink-2);
+}
+.minimalActions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  margin-top: 0.8rem;
+}
+.minimalGhost {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  grid-column: 1 / -1;
-  width: 100%;
   min-height: 3rem;
-  padding: 0.45rem 1.3rem;
-  background: var(--paper);
-  border: 1px solid var(--paper);
-  border-radius: 0.5rem;
+  padding: 0.7rem 1.9rem;
+  border: 1px solid rgba(26, 41, 46, 0.32);
+  border-radius: 0.625rem;
   color: var(--ink);
-  font: inherit;
   font-size: 1rem;
   font-weight: 600;
-  cursor: pointer;
+  text-decoration: none;
 }
-.signInButton:hover {
-  background: var(--paper-2);
-  border-color: var(--paper-2);
+.minimalGhost:hover {
+  border-color: var(--brown-deep);
+  color: var(--brown-deep);
 }
-/* While the move to the browser client is on its way: not to be pressed
-   again for the same hand. */
-.signInButton:disabled {
-  cursor: default;
-  opacity: 0.6;
+.minimalGhost:focus-visible {
+  border-radius: 0.625rem;
 }
-.signInNote {
-  margin: 0.875rem 0 0;
-  font-size: 0.9375rem;
-  line-height: 1.5;
-  color: var(--paper-2);
-}
-/* The password field and its reveal toggle: the toggle sits inside the
-   field, at its right, ink on paper. */
-.signInSecret {
-  position: relative;
-  display: block;
-  min-width: 0;
-}
-.signInSecretInput {
-  padding-right: 3.6rem;
-}
-.signInReveal {
-  position: absolute;
-  top: 0;
+.minimalFooter {
+  position: fixed;
+  bottom: 18px;
+  left: 0;
   right: 0;
-  bottom: 0;
-  padding: 0 0.8rem;
-  background: transparent;
-  border: 0;
-  border-radius: 0 0.5rem 0.5rem 0;
-  color: var(--ink);
-  font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-.signInReveal:hover {
-  text-decoration: underline;
-}
-.signInReveal:focus-visible {
-  outline: 2px solid var(--ink);
-  outline-offset: -2px;
-}
-/* In create mode the invitation code takes the whole row. */
-.signInInvite {
-  grid-column: 1 / -1;
-}
-.signInOptional {
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  text-transform: none;
-  color: var(--paper-2);
-}
-/* The rule's sentence (create mode), and a refusal, under the fields. */
-.signInRule {
-  margin: 0.75rem 0 0;
-  font-size: 0.875rem;
-  line-height: 1.5;
-  color: var(--paper-2);
-}
-.signInProblem {
-  margin: 0.75rem 0 0;
-  font-size: 0.9375rem;
-  line-height: 1.5;
-  font-weight: 600;
-  color: var(--alert-on-ink);
-}
-/* The link that switches the box between signing in and creating. */
-.signInSwitch {
-  padding: 0;
-  background: none;
-  border: 0;
-  color: var(--paper);
-  font: inherit;
-  text-decoration: underline;
-  text-decoration-color: var(--paper-2);
-  text-underline-offset: 3px;
-  cursor: pointer;
-}
-.signInSwitch:hover {
-  text-decoration-color: var(--paper);
-}
-.signInSwitch:focus-visible {
-  outline: 2px solid var(--paper);
-  outline-offset: 2px;
-  border-radius: 3px;
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--ink-2);
+  opacity: 0.75;
 }
 
 /* ---------- the window, in the first screen ---------- */
@@ -945,11 +796,6 @@
   .windowShot {
     max-width: 60rem;
   }
-  .benefits li {
-    padding: 1.4rem 0;
-    font-size: 1.0625rem;
-    line-height: 1.55;
-  }
 }
 
 /* ---------- narrow screens ---------- */
@@ -987,20 +833,9 @@
   .say {
     padding: 2.5rem 1.5rem 2.25rem;
   }
-  .account {
-    grid-column: 1;
-    grid-row: 2;
-    padding: 2.5rem 1.5rem;
-  }
   .window {
     grid-row: 3;
     padding: 2rem 1.5rem 2.5rem;
-  }
-  /* With the panel across the page, its lines would run long: the three
-     benefits and the box keep a reading width, at the left. */
-  .benefits,
-  .signIn {
-    max-width: 36rem;
   }
 }
 @media (max-width: 860px) {
@@ -1063,7 +898,6 @@
    under the drawing follow it, so all keep the page's left edge. */
 @media (max-width: 720px) {
   .say,
-  .account,
   .window {
     padding-left: 1.25rem;
     padding-right: 1.25rem;
@@ -1157,9 +991,5 @@
   }
   .plateCta .primary {
     width: 100%;
-  }
-  /* The sign-in box, one field per row: a thumb reaches each. */
-  .signInRow {
-    grid-template-columns: minmax(0, 1fr);
   }
 }

@@ -1,13 +1,11 @@
-// The landing's sign-in box (app/sign-in.tsx) hands the two fields to the
-// browser client (/remote) through this document's memory
-// (lib/browser/handoff.ts), because /remote is the page that must hold the
-// password: it derives the room's key from it. The hand itself is tested
-// here as behaviour. The box and the page are drawn by no test (Next
-// compiles their TSX itself), so what matters most about them is read off
-// their source, as the landing's own tests read theirs: the landing keeps
-// nothing of a password and sends no request of its own, a form without
-// script cannot turn one into an address, and /remote signs in by one path
-// only.
+// The hand that carries two fields to the browser client (/remote) through
+// this document's memory (lib/browser/handoff.ts), because /remote is the
+// page that must hold the password: it derives the room's key from it. The
+// hand itself is tested here as behaviour; the account page's box that
+// leaves it is pinned elsewhere, and since ADR-054 (2026-12-30) the landing
+// has no box at all — its "Online Sign-In" is a plain link to /remote, so
+// the landing keeps nothing of a password and sends no request of its own,
+// and /remote signs in by one path only.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -21,7 +19,7 @@ const opensAsBrowserCode = (source: string): boolean =>
 const THE_HAND = { userName: "fleetowner", password: "a password with spaces and — dashes" };
 const taken = (fields: SignInFields) => ({ kind: "taken", fields });
 
-describe("the hand from the landing's box to /remote", () => {
+describe("the hand to /remote, from whichever page leaves it", () => {
   it("what was left is taken back, whole", () => {
     const hand = makeSignInHandoff();
     hand.leave(THE_HAND, T);
@@ -115,154 +113,38 @@ describe("the hand from the landing's box to /remote", () => {
   });
 });
 
-describe("the landing's sign-in box — read off its source (app/sign-in.tsx)", () => {
-  const box = read("../app/sign-in.tsx");
+describe("the landing's way in — read off its source (app/page.tsx)", () => {
+  const page = read("../app/page.tsx");
 
-  it("is browser code: it collects in the browser and moves the page", () => {
-    expect(opensAsBrowserCode(box)).toBe(true);
+  it("is a plain link: Online Sign-In moves the page to /remote, as any link does", () => {
+    expect(page).toContain('<a className={styles.minimalGhost} href="/remote">');
+    expect(page).toContain("Online Sign-In");
+    // A fresh /remote document, not a same-document move: the hand's
+    // memory is no longer the landing's concern (ADR-054).
+    expect(page).not.toContain("signInHandoff");
   });
 
   it("sends no request of its own: nothing is asked of the site from the landing", () => {
-    // (The move to /remote is the page's own: it fetches that page, as any
-    // link on this site would.)
-    expect(box).not.toMatch(/\bfetch\s*\(/);
-    expect(box).not.toMatch(/\bXMLHttpRequest\b/);
-    expect(box).not.toMatch(/\bsendBeacon\s*\(/);
-    expect(box).not.toMatch(/\bWebSocket\b/);
-    expect(box).not.toMatch(/action=/);
+    expect(page).not.toMatch(/\bfetch\s*\(/);
+    expect(page).not.toMatch(/\bXMLHttpRequest\b/);
+    expect(page).not.toMatch(/\bsendBeacon\s*\(/);
+    expect(page).not.toMatch(/\bWebSocket\b/);
+    expect(page).not.toMatch(/action=/);
+    // No form at all: nothing of it could ever become an address.
+    expect(page).not.toMatch(/<form\b/);
   });
 
-  it("keeps nothing: no storage, no cookie, no address", () => {
-    expect(box).not.toMatch(/\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b/);
-    expect(box).not.toMatch(/\bdocument\.cookie\b/);
-    expect(box).not.toMatch(/location\.(?:hash|search|href)\s*=/);
-    expect(box).not.toMatch(/\?password=/);
-  });
-
-  it("runs no timer — nothing of it waits to tidy up after itself", () => {
-    expect(box).not.toMatch(/\b(?:setTimeout|setInterval|setImmediate)\b/);
-  });
-
-  it("is a form that does nothing without script, so a password can never become an address", () => {
-    // method="dialog": submitted with scripting off, it neither navigates
-    // nor queries — the browser closes a parent dialog if there is one, and
-    // there is none. A plain form would send its fields as a GET, into the
-    // page's address and the web server's log. (Tried in a real browser on
-    // two script-free pages, 2026-12-27.)
-    expect(box).toContain('<form method="dialog"');
-    expect(box).not.toMatch(/<form(?![^>]*method="dialog")[^>]*>/);
-    expect(box).toMatch(/onSubmit=\{submit\}/);
-    expect(box).toContain("e.preventDefault();");
-  });
-
-  it("leaves the fields in the document's memory, then moves to /remote inside the document", () => {
-    // Sign in leaves the two fields; create mode (ADR-053) adds the intent
-    // and, when given, the invitation code — the same hand, one call.
-    expect(box).toContain(
-      "{ userName: name, password: secret, intent: \"signup\" as const, ...(invite ? { inviteCode: invite } : {}) }",
-    );
-    const leaves = box.indexOf("signInHandoff.leave(");
-    const moves = box.indexOf('router.push("/remote");');
-    expect(leaves).toBeGreaterThan(-1);
-    expect(moves).toBeGreaterThan(leaves);
-    // Not a link and not a whole new document: memory would not cross either.
-    expect(box).not.toContain('href="/remote"');
-    expect(box).not.toMatch(/location\.(?:assign|replace|href)\s*[=(]/);
-    expect(box).not.toMatch(/window\.open\s*\(/);
-  });
-
-  it("forgets what was typed as soon as it is left, and says it is on the way", () => {
-    const leaves = box.indexOf("signInHandoff.leave(");
-    const emptied = box.indexOf("setPassword(\"\");");
-    expect(leaves).toBeGreaterThan(-1);
-    expect(emptied).toBeGreaterThan(leaves);
-    expect(emptied).toBeLessThan(box.indexOf('router.push("/remote");'));
-    // The form itself is emptied with it: a password manager may have filled
-    // what React never saw.
-    expect(box.indexOf("form.reset();")).toBeGreaterThan(leaves);
-    expect(box.indexOf("form.reset();")).toBeLessThan(box.indexOf('router.push("/remote");'));
-    // Not to be pressed again for the same hand: the button waits, disabled.
-    expect(box).toContain('disabled={moving}');
-    expect(box).toContain('{moving ? "working…" : mode === "signup" ? "Create account" : "Sign in"}');
-    expect(box.indexOf("setMoving(true);")).toBeGreaterThan(leaves);
-  });
-
-  it("reads the two fields from the form itself, whatever React holds", () => {
-    // Filled by a password manager before the page's script was up, or
-    // restored by the browser: the submit still carries them.
-    expect(box).toContain('form.querySelector<HTMLInputElement>(`input[name="${name}"]`)?.value ?? ""');
-    expect(box).toContain('const name = typed("username").trim();');
-    expect(box).toContain('const secret = typed("password");');
-    expect(box).toContain('const invite = typed("inviteCode").trim();');
-  });
-
-  it("forgets the hand when its document goes away — a page kept in the browser's back-forward cache holds none", () => {
-    const effect = box.slice(box.indexOf("useEffect(() => {"), box.indexOf("}, []);"));
-    expect(effect).toContain("window.addEventListener(\"pagehide\", forget);");
-    expect(effect).toContain("signInHandoff.clear()");
-    expect(effect).toContain("window.removeEventListener(\"pagehide\", forget);");
-    // Nothing else of the page's going and coming is listened for: the one
-    // listener, and its one removal.
-    expect(box.match(/\baddEventListener\(/g)).toHaveLength(1);
-    expect(box.match(/\bremoveEventListener\(/g)).toHaveLength(1);
-  });
-
-  it("asks for a user name and a password, hidden until the reveal toggle, both for a password manager", () => {
-    // Since ADR-053 the password is hidden by default and can be revealed
-    // (NIST: offer a show-password option) — a button that is not a submit.
-    expect(box).toContain('type={showPassword ? "text" : "password"}');
-    expect(box).toContain('autoComplete={mode === "signup" ? "new-password" : "current-password"}');
-    expect(box).toContain('autoComplete="username"');
-    expect(box).toContain('name="password"');
-    expect(box).toContain('name="username"');
-    expect(box).toContain('aria-pressed={showPassword}');
-    expect(box).not.toMatch(/type="text"[^>]*name="password"/);
-    // The same bounds as /remote's own form, the widest the rule accepts.
-    expect(box).toContain("maxLength={32}");
-    expect(box).toContain("maxLength={PASSWORD_MAX_LENGTH * 2}");
-  });
-
-  it("in create mode it loads the rule on demand and refuses a weak password under the field; sign-in checks nothing", () => {
-    expect(box).toContain('const loadPasswordPolicy = () => import("@/lib/password-policy");');
-    expect(box).toContain("if (mode === \"signup\") {");
-    expect(box).toContain("const weak = passwordProblem(secret, name);");
-    expect(box).toContain("if (weak) {");
-    // A weak password is said under the field and is not left for /remote.
-    const weakAt = box.indexOf("if (weak) {");
-    expect(box.indexOf("setProblem(weak);", weakAt)).toBeGreaterThan(weakAt);
-    expect(box.indexOf("setProblem(weak);", weakAt)).toBeLessThan(box.indexOf("signInHandoff.leave("));
-    // Only the two fields are required here; the password's other bounds are
-    // the estimator's, not a hand-made length check. (The invitation code's
-    // `invite.length > 0` is a filled-or-not test, not a password bound.)
-    expect(box).toContain("if (!name || !secret) return;");
-    expect(box).not.toMatch(/secret\.length\s*[<>]=?\s*\d/);
-    expect(box).not.toMatch(/password\.length\s*[<>]=?\s*\d/);
-  });
-
-  it("has the create-account mode of ADR-053: a mode switch, the invitation field in create mode only, a link-opened mode", () => {
-    expect(box).toContain('{mode === "signup" ? "Create an account" : "Sign in to your account"}');
-    expect(box).toContain("function switchMode()");
-    expect(box).toContain("Create an account");
-    // The invitation code: an input named inviteCode, in create mode only,
-    // handed only when one was typed.
-    expect(box).toContain('name="inviteCode"');
-    expect(box).toContain("{mode === \"signup\" && (");
-    expect(box).toContain("(invite ? { inviteCode: invite } : {})");
-    // ?invite=CODE or ?create=1 opens the box in create mode (read, not written).
-    expect(box).toContain('params.get("invite")');
-    expect(box).toContain('params.get("create") !== "1"');
-    // The rule's sentence is shown in create mode only.
-    expect(box).toContain("{mode === \"signup\" && rule && !problem && <p className={styles.signInRule}>{rule}</p>}");
-  });
-
-  it("says what it needs when the browser runs no script at all", () => {
-    expect(box).toMatch(/<noscript>[\s\S]*scripting turned on[\s\S]*<\/noscript>/);
+  it("keeps nothing and runs no timer: no storage, no cookie, no waiting", () => {
+    expect(page).not.toMatch(/\blocalStorage\b|\bsessionStorage\b|\bindexedDB\b/);
+    expect(page).not.toMatch(/\bdocument\.cookie\b/);
+    expect(page).not.toMatch(/\b(?:setTimeout|setInterval|setImmediate)\b/);
+    expect(page).not.toMatch(/\?password=/);
   });
 });
 
 describe("/remote takes the hand — read off its source (app/remote/page.tsx)", () => {
   const page = read("../app/remote/page.tsx");
-  const handEffect = page.slice(page.indexOf("// The landing's sign-in box left two fields for this page"));
+  const handEffect = page.slice(page.indexOf("// A sign-in box on another page of the site left two fields for this"));
   const handBody = handEffect.slice(0, handEffect.indexOf("}, [stage.kind]);"));
 
   it("the page is still browser code, and takes the hand from the document's memory", () => {
@@ -323,7 +205,7 @@ describe("/remote takes the hand — read off its source (app/remote/page.tsx)",
     // Only signup hands take this path: an ordinary hand signs in as before.
     expect(handBody).toContain("} else {");
     expect(handBody).toContain("void signInWith(handed.fields.userName, handed.fields.password);");
-    const signUpWith = page.slice(page.indexOf("async function signUpWith("), page.indexOf("// The landing's sign-in box left two fields for this page"));
+    const signUpWith = page.slice(page.indexOf("async function signUpWith("), page.indexOf("// A sign-in box on another page of the site left two fields for this"));
     expect(signUpWith).toContain('fetch("/api/v1/account/signup"');
     expect(signUpWith).toContain('body: JSON.stringify({');
     expect(signUpWith).toContain("userName: name,");

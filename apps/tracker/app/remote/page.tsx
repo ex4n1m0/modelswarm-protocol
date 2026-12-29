@@ -332,11 +332,12 @@ export default function RemotePage() {
     setBusy(false);
   }
 
-  // The landing's sign-in box left two fields for this page: sign in with
-  // them, once the form is up and the identity's lock is held — their press
-  // there is answered here. Taken once: a second arrival at the form (a
-  // start that did not go on) finds nothing. A hand that arrives too late
-  // is refused, and the form says so rather than stand there empty. The
+  // A sign-in box on another page of the site left two fields for this
+  // page: sign in with them, once the form is up and the identity's lock is
+  // held — their press there is answered here. Taken once: a second arrival
+  // at the form (a start that did not go on) finds nothing. A hand that
+  // arrives too late is refused, and the form says so rather than stand
+  // there empty. The
   // name goes into the form first, so a wrong password is corrected on a
   // form that still knows the name.
   useEffect(() => {

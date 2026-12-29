@@ -4,7 +4,9 @@
 // Found by opening the page in a real browser (2026-12-27): every test
 // passed and the sign-in said "The room's key could not be made in this
 // browser — sign in again." So the policy's text is pinned here, where a
-// change to it is seen.
+// change to it is seen. Since ADR-054 (2026-12-30) the landing carries NO
+// policy again — its sign-in box is gone, so no client code ever runs in
+// the landing's document.
 
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -31,20 +33,19 @@ describe("the browser client's Content-Security-Policy", () => {
     expect(sources("object-src")).toEqual(["'none'"]);
   });
 
-  it("is on /remote and on the landing, and nowhere else: the account pages carry none", () => {
-    // The landing since its sign-in box (ADR-049, 2026-12-27): the box moves
-    // the page to /remote WITHOUT leaving the document, so the browser
-    // client's first moments run in the landing's document — and /remote's
-    // "never framed" would not have held there without the same policy.
+  it("is on /remote alone: the landing and the details page carry none", () => {
+    // The landing carried the same policy while its sign-in box (ADR-049)
+    // moved the page to /remote without leaving the document. The box is
+    // gone since ADR-054: the landing has no script of its own and keeps no
+    // policy; every way into /remote is a fresh document load under
+    // /remote's own header.
     const scoped = [...config.matchAll(/source: "([^"]+)"/g)].map((m) => m[1]);
-    expect(scoped).toEqual(["/remote", "/remote/:path*", "/"]);
-    // One policy text, on every route that carries one.
-    const policies = [...config.matchAll(/value: (REMOTE_CSP)/g)].map((m) => m[1]);
-    expect(policies).toHaveLength(3);
+    expect(scoped).toEqual(["/remote", "/remote/:path*"]);
+    expect([...config.matchAll(/value: (REMOTE_CSP)/g)].map((m) => m[1])).toHaveLength(2);
+    expect(config).not.toMatch(/LANDING_CSP|DETAILS_CSP/);
   });
 
-  it("the landing's copy is the same text as /remote's, written once", () => {
+  it("is written once, and nowhere else", () => {
     expect(config.match(/^const REMOTE_CSP = \[/gm)).toHaveLength(1);
-    expect(config).not.toMatch(/LANDING_CSP|OTHER_CSP/);
   });
 });

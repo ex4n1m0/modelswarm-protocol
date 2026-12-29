@@ -1,9 +1,10 @@
 "use client";
-// The landing's live counters (owner directive 2026-12-20): real numbers
-// from /api/v1/stats — every download through the counted route (a site
-// click or the app's own update) and the account count. Nothing renders
-// until an answer arrives, so the page never claims a number it could
-// not read; a failed fetch leaves the line quietly absent.
+// The live counters (owner directive 2026-12-20; on the technical details
+// page since ADR-054): real numbers from /api/v1/stats — every download
+// through the counted route (a site click or the app's own update) and the
+// account count. Nothing renders until an answer arrives, so the page never
+// claims a number it could not read; a failed fetch leaves the line
+// quietly absent.
 
 import { useEffect, useState } from "react";
 import styles from "./landing.module.css";

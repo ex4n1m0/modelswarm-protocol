@@ -1,11 +1,12 @@
 "use client";
-// The landing's sign-up seats line (owner directive 2026-12-28): the real
-// count from /api/v1/stats — how many of the first open accounts are left,
-// and that after them sign-up is by invitation. Nothing renders until an
-// answer arrives, so the page never claims a number it could not read; a
-// failed fetch leaves the line quietly absent, and a closed sign-up leaves
-// it out by the account server's own word (the numbers come from the same
-// context the signup route enforces — ADR-053).
+// The sign-up seats line (owner directive 2026-12-28; on the technical
+// details page since ADR-054): the real count from /api/v1/stats — how
+// many of the first open accounts are left, and that after them sign-up is
+// by invitation. Nothing renders until an answer arrives, so the page never
+// claims a number it could not read; a failed fetch leaves the line quietly
+// absent, and a closed sign-up leaves it out by the account server's own
+// word (the numbers come from the same context the signup route enforces —
+// ADR-053).
 
 import { useEffect, useState } from "react";
 import { seatsLine } from "@/lib/signup-seats";
